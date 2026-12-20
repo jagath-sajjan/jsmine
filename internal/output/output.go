@@ -22,19 +22,35 @@ const (
 // FindingTypeSecret is the Finding.Type value redacted by default.
 const FindingTypeSecret = "secret"
 
-// Finding represents a single attack-surface discovery from static analysis.
-type Finding struct {
-	Type          string `json:"type"`
-	Severity      string `json:"severity"`
-	Confidence    int    `json:"confidence"`
-	Value         string `json:"value"`
+// Location identifies a source location where a finding was observed.
+type Location struct {
 	SourceURL     string `json:"source_url"`
 	Line          int    `json:"line,omitempty"`
 	Column        int    `json:"col,omitempty"`
-	Context       string `json:"context,omitempty"`
-	RuleID        string `json:"rule_id,omitempty"`
 	FromSourceMap bool   `json:"from_sourcemap,omitempty"`
-	FirstSeen     string `json:"first_seen,omitempty"`
+	ArchivedAt    string `json:"archived_at,omitempty"`
+}
+
+// Finding represents a single attack-surface discovery from static analysis.
+type Finding struct {
+	Type          string     `json:"type"`
+	Severity      string     `json:"severity"`
+	Confidence    int        `json:"confidence"`
+	Value         string     `json:"value"`
+	Method        string     `json:"method,omitempty"`
+	ResolvedURL   string     `json:"resolved_url,omitempty"`
+	Params        []string   `json:"params,omitempty"`
+	Headers       []string   `json:"headers,omitempty"`
+	Extraction    string     `json:"extraction,omitempty"`
+	SourceURL     string     `json:"source_url"`
+	Line          int        `json:"line,omitempty"`
+	Column        int        `json:"col,omitempty"`
+	Context       string     `json:"context,omitempty"`
+	RuleID        string     `json:"rule_id,omitempty"`
+	FromSourceMap bool       `json:"from_sourcemap,omitempty"`
+	ArchivedAt    string     `json:"archived_at,omitempty"`
+	Locations     []Location `json:"locations,omitempty"`
+	FirstSeen     string     `json:"first_seen,omitempty"`
 }
 
 // Options configures finding formatting.
@@ -178,6 +194,20 @@ func Write(w io.Writer, findings []Finding, opts Options) error {
 
 func writeText(w io.Writer, findings []Finding, color bool) error {
 	for _, f := range findings {
+		if strings.EqualFold(f.Type, "endpoint") {
+			method := strings.ToUpper(strings.TrimSpace(f.Method))
+			if method == "" {
+				method = "ANY"
+			}
+			line := fmt.Sprintf("%s %s\n", method, f.Value)
+			if color {
+				line = fmt.Sprintf("%s %s\n", colorSeverity(f.Severity, method), f.Value)
+			}
+			if _, err := io.WriteString(w, line); err != nil {
+				return fmt.Errorf("write text output: %w", err)
+			}
+			continue
+		}
 		sev := strings.ToUpper(f.Severity)
 		if sev == "" {
 			sev = "INFO"

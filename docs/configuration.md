@@ -34,6 +34,8 @@ typos fail fast.
 | `include_third_party` | `JSMINE_INCLUDE_THIRD_PARTY` | `false` | Include known third-party CDN/vendor JS libraries. |
 | `probe_maps` | `JSMINE_PROBE_MAPS` | `true` | Probe `.map` suffix on first-party JS files for exposed source maps. |
 | `maps_dir` | `JSMINE_MAPS_DIR` | `""` | Output directory for recovered source map trees (defaults to `./jsmine-out/<host>/sources/`). |
+| `wayback` | `JSMINE_WAYBACK` | `false` | Opt in to querying `web.archive.org` Wayback CDX API for historical JS snapshots. |
+| `wayback_limit` | `JSMINE_WAYBACK_LIMIT` | `50` | Maximum historical JS snapshots fetched when `wayback` is enabled (`>= 1`). |
 | `save_dir` | `JSMINE_SAVE_DIR` | `""` | Directory to write collected JS assets using safe filenames. |
 | `scope_file` | `JSMINE_SCOPE_FILE` | `""` | Path to a scope rules file. |
 | `include_hosts` | `JSMINE_INCLUDE_HOSTS` | `[]` | Extra hosts/scope rules to allow. Env var is comma-separated. |

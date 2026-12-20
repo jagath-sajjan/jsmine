@@ -87,3 +87,54 @@ to `--depth` (default `2`):
   directory listings and JSON string values.
 - Third-party classification is heuristic and may misclassify heavily renamed
   vendor bundles or self-hosted analytics wrappers.
+
+## 2. Historical & Hidden JS Discovery (`internal/chunks` + `internal/wayback`)
+
+### Lazy-Loaded Chunk Reconstruction (`internal/chunks`)
+
+After initial collection, `chunks.Discover` inspects JavaScript assets for
+bundler runtimes and manifests that reference chunks never linked from HTML:
+
+- **Webpack:** parses `publicPath` (`.p = "..."`) and chunk-loader functions
+  (`.u = ...`) via `goja/parser` AST traversal (depth-capped at `128`),
+  symbolically evaluating lookup maps (`{id: "name"}[e]`, `{id: "hash"}[e]`) to
+  reconstruct chunk URLs.
+- **Vite / Rollup:** extracts JS entries from `__vite__mapDeps` and
+  `new URL("...", import.meta.url)`.
+- **Next.js:** parses `self.__BUILD_MANIFEST` and `_next/static/chunks/...`
+  references (normalizing `static/chunks/...` under `/_next/`).
+- **Parcel / esbuild basics:** extracts JS string literals from
+  `parcelRequire` calls and `chunk-*.js` references.
+
+When AST parsing fails on malformed or unsupported syntax (for example,
+`goja/parser` v0.0.0-20241024094426-79f3a7efcdbd does not parse `import.meta`),
+the extractor falls back to RE2-safe pattern matching and logs the fallback at
+debug (`-v`) level. Discovered chunks pass through `scope.Gate` and
+`fetch.Client`, then merge into `collect.Result.Assets` with SHA-256
+deduplication.
+
+### Historical Archive Discovery (`internal/wayback`)
+
+Disabled by default. When `--wayback` is explicitly set:
+
+1. A **dedicated** `fetch.Client` (`wayback.NewArchiveFetcher`) is created
+   whose scope gate allows **only** `web.archive.org`. The main target scope
+   gate is never modified. This explicit exception is logged at debug (`-v`)
+   level.
+2. The Wayback CDX API is queried for `statuscode:200`, deduplicated by digest
+   (`collapse=digest`), filtered to JS mimetypes/extensions, and capped at
+   `--wayback-limit` (default `50`).
+3. Every `original` URL returned by CDX is re-checked against the **target**
+   `scope.Gate`. Out-of-scope historical URLs are skipped.
+4. Snapshots are fetched using the raw `id_` modifier
+   (`/web/<timestamp>id_/<original>`), tagged with `ArchivedAt` (RFC3339), and
+   merged into `collect.Result.Assets` with SHA-256 deduplication. Findings
+   derived from archived files carry `archived_at` so reviewers know endpoints
+   may no longer exist.
+
+### Framework Fingerprinting
+
+`chunks.DetectFrameworks` fingerprints **React**, **Next.js**, **Vue**,
+**Nuxt**, **Angular**, and **Svelte** from collected URLs and contents,
+populating `collect.Result.Frameworks`, logging to `stderr`, and emitting
+`framework-fingerprint` (`info`) findings.

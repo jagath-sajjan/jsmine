@@ -26,6 +26,7 @@ const (
 	DefaultRetries       = 2
 	DefaultDepth         = 2
 	DefaultProbeMaps     = true
+	DefaultWaybackLimit  = 50
 	DefaultUserAgent     = "jsmine (+https://github.com/jagath-sajjan/jsmine)"
 	DefaultFormat        = "text"
 	DefaultMinConfidence = 0
@@ -47,6 +48,8 @@ type Config struct {
 	IncludeThirdParty bool          `yaml:"include_third_party"`
 	ProbeMaps         bool          `yaml:"probe_maps"`
 	MapsDir           string        `yaml:"maps_dir"`
+	Wayback           bool          `yaml:"wayback"`
+	WaybackLimit      int           `yaml:"wayback_limit"`
 	SaveDir           string        `yaml:"save_dir"`
 	ScopeFile         string        `yaml:"scope_file"`
 	IncludeHosts      []string      `yaml:"include_hosts"`
@@ -79,6 +82,8 @@ type Overrides struct {
 	IncludeThirdParty *bool
 	ProbeMaps         *bool
 	MapsDir           *string
+	Wayback           *bool
+	WaybackLimit      *int
 	SaveDir           *string
 	ScopeFile         *string
 	IncludeHosts      []string
@@ -121,6 +126,8 @@ type fileConfig struct {
 	IncludeThirdParty *bool     `yaml:"include_third_party"`
 	ProbeMaps         *bool     `yaml:"probe_maps"`
 	MapsDir           *string   `yaml:"maps_dir"`
+	Wayback           *bool     `yaml:"wayback"`
+	WaybackLimit      *int      `yaml:"wayback_limit"`
 	SaveDir           *string   `yaml:"save_dir"`
 	ScopeFile         *string   `yaml:"scope_file"`
 	IncludeHosts      *[]string `yaml:"include_hosts"`
@@ -171,6 +178,7 @@ func Default() Config {
 		Retries:       DefaultRetries,
 		Depth:         DefaultDepth,
 		ProbeMaps:     DefaultProbeMaps,
+		WaybackLimit:  DefaultWaybackLimit,
 		UserAgent:     DefaultUserAgent,
 		Format:        DefaultFormat,
 		MinConfidence: DefaultMinConfidence,
@@ -284,6 +292,12 @@ func applyFile(cfg *Config, path string) error {
 	}
 	if fc.MapsDir != nil {
 		cfg.MapsDir = *fc.MapsDir
+	}
+	if fc.Wayback != nil {
+		cfg.Wayback = *fc.Wayback
+	}
+	if fc.WaybackLimit != nil {
+		cfg.WaybackLimit = *fc.WaybackLimit
 	}
 	if fc.SaveDir != nil {
 		cfg.SaveDir = *fc.SaveDir
@@ -435,6 +449,20 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	if v, ok := lookup("JSMINE_MAPS_DIR"); ok {
 		cfg.MapsDir = v
 	}
+	if v, ok := lookup("JSMINE_WAYBACK"); ok && v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("invalid JSMINE_WAYBACK %q: %w", v, err)
+		}
+		cfg.Wayback = b
+	}
+	if v, ok := lookup("JSMINE_WAYBACK_LIMIT"); ok && v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("invalid JSMINE_WAYBACK_LIMIT %q: %w", v, err)
+		}
+		cfg.WaybackLimit = n
+	}
 	if v, ok := lookup("JSMINE_SAVE_DIR"); ok {
 		cfg.SaveDir = v
 	}
@@ -534,6 +562,12 @@ func applyFlags(cfg *Config, f Overrides) {
 	if f.MapsDir != nil {
 		cfg.MapsDir = *f.MapsDir
 	}
+	if f.Wayback != nil {
+		cfg.Wayback = *f.Wayback
+	}
+	if f.WaybackLimit != nil {
+		cfg.WaybackLimit = *f.WaybackLimit
+	}
 	if f.SaveDir != nil {
 		cfg.SaveDir = *f.SaveDir
 	}
@@ -588,6 +622,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Depth < 0 {
 		return fmt.Errorf("depth must be non-negative, got %d", c.Depth)
+	}
+	if c.WaybackLimit < 1 {
+		return fmt.Errorf("wayback_limit must be positive, got %d", c.WaybackLimit)
 	}
 	for _, h := range c.Headers {
 		name, _, ok := strings.Cut(h, ":")

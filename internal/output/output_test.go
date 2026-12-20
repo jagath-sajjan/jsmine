@@ -202,3 +202,16 @@ func TestShouldColorNonTTY(t *testing.T) {
 		t.Error("expected ShouldColor=false for non-TTY buffer")
 	}
 }
+
+func TestWriteTextEndpointPipeFormat(t *testing.T) {
+	var buf bytes.Buffer
+	err := Write(&buf, []Finding{
+		{Type: "endpoint", Method: "POST", Severity: SeverityInfo, Confidence: 92, Value: "/api/v1/login", SourceURL: "https://example.com/a.js"},
+	}, Options{Format: "text", Color: false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if buf.String() != "POST /api/v1/login\n" {
+		t.Fatalf("got %q, want %q", buf.String(), "POST /api/v1/login\n")
+	}
+}

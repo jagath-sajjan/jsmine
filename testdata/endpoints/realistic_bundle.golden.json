@@ -1,0 +1,29 @@
+[
+  {
+    "method": "DELETE",
+    "url": "/admin/audit",
+    "resolved_url": "https://api.example.com/v1/admin/audit",
+    "extraction": "ast",
+    "rule_id": "endpoint-axios"
+  },
+  {
+    "method": "POST",
+    "url": "https://api.example.com/v1/users/{param}",
+    "params": ["email", "include", "role"],
+    "headers": ["Authorization", "X-Trace-Id"],
+    "extraction": "ast",
+    "rule_id": "endpoint-fetch"
+  },
+  {
+    "method": "WS",
+    "url": "wss://ws.example.com/stream",
+    "extraction": "ast",
+    "rule_id": "endpoint-websocket"
+  },
+  {
+    "method": "GRAPHQL",
+    "url": "query:GetAccount",
+    "extraction": "ast",
+    "rule_id": "endpoint-graphql-op"
+  }
+]

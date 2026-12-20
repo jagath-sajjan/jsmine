@@ -13,12 +13,15 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/jagath-sajjan/jsmine/internal/chunks"
 	"github.com/jagath-sajjan/jsmine/internal/collect"
 	"github.com/jagath-sajjan/jsmine/internal/config"
+	"github.com/jagath-sajjan/jsmine/internal/endpoints"
 	"github.com/jagath-sajjan/jsmine/internal/fetch"
 	"github.com/jagath-sajjan/jsmine/internal/output"
 	"github.com/jagath-sajjan/jsmine/internal/scope"
 	"github.com/jagath-sajjan/jsmine/internal/sourcemap"
+	"github.com/jagath-sajjan/jsmine/internal/wayback"
 )
 
 // Process exit codes returned by jsmine.
@@ -103,6 +106,66 @@ func (s collectScanner) Scan(ctx context.Context, req ScanRequest) ([]output.Fin
 		return nil, fmt.Errorf("collect assets: %w", err)
 	}
 
+	chunkRes, err := chunks.Discover(ctx, collected.Assets, chunks.Options{
+		Fetcher: client,
+		Scope:   req.Scope,
+		Logger:  req.Logger,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("discover chunks: %w", err)
+	}
+	if len(chunkRes.Assets) > 0 {
+		merged, dup := collect.MergeAssets(collected.Assets, chunkRes.Assets)
+		collected.Assets = merged
+		collected.Stats.DuplicatesMerged += dup
+	}
+
+	var findings []output.Finding
+	if req.Config.Wayback {
+		wbClient, err := wayback.NewArchiveFetcher(fetch.Options{
+			Limits:    req.Config.Limits,
+			Rate:      req.Config.Rate,
+			Timeout:   req.Config.Timeout,
+			Retries:   req.Config.Retries,
+			Headers:   req.Config.Headers,
+			Cookie:    req.Config.Cookie,
+			UserAgent: req.Config.UserAgent,
+			Proxy:     req.Config.Proxy,
+			Insecure:  req.Config.Insecure,
+			Logger:    req.Logger,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("create wayback HTTP client: %w", err)
+		}
+		defer wbClient.CloseIdleConnections()
+
+		wbRes, err := wayback.Discover(ctx, req.Targets, wayback.Options{
+			Fetcher:     wbClient,
+			TargetScope: req.Scope,
+			Limit:       req.Config.WaybackLimit,
+			Logger:      req.Logger,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("wayback discovery: %w", err)
+		}
+		if len(wbRes.Assets) > 0 {
+			merged, dup := collect.MergeAssets(collected.Assets, wbRes.Assets)
+			collected.Assets = merged
+			collected.Stats.DuplicatesMerged += dup
+			for _, a := range wbRes.Assets {
+				findings = append(findings, output.Finding{
+					Type:       "archived-js",
+					Severity:   output.SeverityInfo,
+					Confidence: 80,
+					Value:      a.URL,
+					SourceURL:  a.URL,
+					RuleID:     "wayback-archived-js",
+					ArchivedAt: a.ArchivedAt,
+				})
+			}
+		}
+	}
+
 	smRes, err := sourcemap.Recover(ctx, collected.Assets, sourcemap.Options{
 		Fetcher:   client,
 		Scope:     req.Scope,
@@ -115,15 +178,44 @@ func (s collectScanner) Scan(ctx context.Context, req ScanRequest) ([]output.Fin
 	if err != nil {
 		return nil, fmt.Errorf("recover source maps: %w", err)
 	}
-	collected.Assets = append(collected.Assets, smRes.Assets...)
+	if len(smRes.Assets) > 0 {
+		merged, dup := collect.MergeAssets(collected.Assets, smRes.Assets)
+		collected.Assets = merged
+		collected.Stats.DuplicatesMerged += dup
+	}
+	findings = append(findings, smRes.Findings...)
 
-	findings := append([]output.Finding(nil), smRes.Findings...)
+	collected.Frameworks = chunks.DetectFrameworks(collected.Assets)
+	if len(collected.Frameworks) > 0 {
+		req.Logger.Info("frameworks detected", "frameworks", collected.Frameworks)
+		for _, fw := range collected.Frameworks {
+			findings = append(findings, output.Finding{
+				Type:       "framework",
+				Severity:   output.SeverityInfo,
+				Confidence: 85,
+				Value:      fw,
+				SourceURL:  req.Targets[0],
+				RuleID:     "framework-fingerprint",
+			})
+		}
+	}
+
 	if s.analyzer != nil {
 		more, err := s.analyzer.Analyze(ctx, collected, req)
 		if err != nil {
 			return nil, fmt.Errorf("analyze assets: %w", err)
 		}
 		findings = append(findings, more...)
+	} else {
+		epRes, err := endpoints.Extract(ctx, collected.Assets, endpoints.Options{Limits: req.Config.Limits})
+		if err != nil {
+			return nil, fmt.Errorf("extract endpoints: %w", err)
+		}
+		for _, w := range epRes.Warnings {
+			req.Logger.Warn("JS parse fallback", "detail", w)
+		}
+		req.Logger.Info("endpoint extraction complete", "endpoints", len(epRes.Endpoints))
+		findings = append(findings, endpoints.ToFindings(epRes.Endpoints)...)
 	}
 	return findings, nil
 }
@@ -252,6 +344,8 @@ type scanFlags struct {
 	includeThirdParty bool
 	probeMaps         bool
 	mapsDir           string
+	wayback           bool
+	waybackLimit      int
 	saveDir           string
 	outputPath        string
 	format            string
@@ -297,6 +391,8 @@ func newScanCommand(opts Options) *cobra.Command {
 	f.BoolVar(&sf.includeThirdParty, "include-third-party", false, "Include known third-party/vendor JS libraries")
 	f.BoolVar(&sf.probeMaps, "probe-maps", config.DefaultProbeMaps, "Probe .map suffix on first-party JS files for exposed source maps")
 	f.StringVar(&sf.mapsDir, "maps-dir", "", "Output directory for recovered source map trees (default ./jsmine-out/<host>/sources/)")
+	f.BoolVar(&sf.wayback, "wayback", false, "Query Wayback CDX API for historical JS (explicit web.archive.org opt-in)")
+	f.IntVar(&sf.waybackLimit, "wayback-limit", config.DefaultWaybackLimit, "Maximum historical JS snapshots to fetch from Wayback")
 	f.StringVar(&sf.saveDir, "save-dir", "", "Save collected JS assets to this directory using safe filenames")
 	f.StringVarP(&sf.outputPath, "output", "o", "", "Write results to file instead of stdout")
 	f.StringVarP(&sf.format, "format", "f", config.DefaultFormat, "Output format: text|json|jsonl|md")
@@ -446,6 +542,14 @@ func buildOverrides(cmd *cobra.Command, sf *scanFlags) config.Overrides {
 	if flags.Changed("maps-dir") {
 		v := sf.mapsDir
 		ov.MapsDir = &v
+	}
+	if flags.Changed("wayback") {
+		v := sf.wayback
+		ov.Wayback = &v
+	}
+	if flags.Changed("wayback-limit") {
+		v := sf.waybackLimit
+		ov.WaybackLimit = &v
 	}
 	if flags.Changed("save-dir") {
 		v := sf.saveDir

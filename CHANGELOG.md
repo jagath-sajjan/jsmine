@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Safe JavaScript AST wrapper (`internal/jsast`) over `goja/parser` with size/depth/timeout limits, panic recovery, tolerant fallback tokenizer, and single-file constant/object/template resolver.
+- AST-based endpoint & parameter extractor (`internal/endpoints`) covering `fetch`, `axios`, XHR (including minified receivers), jQuery, `sendBeacon`, `WebSocket`, `EventSource`, `import()`, `ky`, `superagent`, `got`, GraphQL operations, React/Vue/Angular/Express routes, and plain string heuristics with base URL resolution, noise filtering, and global deduplication.
+- Endpoint metadata fields (`method`, `resolved_url`, `params`, `headers`, `extraction`, `locations`) in `internal/output` and `METHOD URL` text pipe format.
+- Golden-file endpoint fixtures under `testdata/endpoints/` (including a messy minified bundle) and `docs/endpoints.md`.
+- Historical JS discovery (`internal/wayback`) behind opt-in `--wayback` and `--wayback-limit` (default `50`), using an isolated `web.archive.org`-only `fetch.Client` exception while enforcing target scope on original URLs, digest deduplication, and `archived_at` tagging.
+- Lazy-loaded chunk discovery (`internal/chunks`) using `goja/parser` AST traversal with RE2 fallback for webpack, Vite/Rollup, Next.js, Parcel, and esbuild runtimes, plus React/Next/Vue/Nuxt/Angular/Svelte framework fingerprinting and synthetic runtime fixtures under `testdata/chunks/`.
+- Shared `collect.MergeAssets` SHA-256 deduplication helper and `archived_at` metadata field on `output.Finding`.
+- Updated `docs/how-it-works.md`, `docs/usage.md`, and `docs/configuration.md`.
 - Source map recovery (`internal/sourcemap`) detecting `SourceMap`/`X-SourceMap` headers, `//# sourceMappingURL=` (including `data:` URIs), and `.map` suffix probing (`--probe-maps`, default on for first-party files). Parses v3 and indexed maps (including XSSI prefixes), reconstructs trees safely under `--maps-dir` (default `./jsmine-out/<host>/sources/`) with traversal/symlink protection and caps, feeds recovered sources back into the pipeline (`from_sourcemap`), and emits `sourcemap-exposed` (medium), `sourcemap-dependency`, `sourcemap-internal-path`, and redacted `sourcemap-dev-username` findings.
 - Source map recovery documentation (`docs/sourcemaps.md`).
 - Hardened scope-gated HTTP fetcher (`internal/fetch`) with connection pooling, token-bucket rate limiting, retries with jittered backoff and `Retry-After` handling, proxy/header/cookie/UA/TLS options, streaming `gzip`/`br`/`deflate` decompression with ratio and byte caps, and per-hop redirect scope enforcement.

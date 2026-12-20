@@ -65,6 +65,7 @@ type Asset struct {
 	ThirdPartyReason string
 	FromSourceMap    bool
 	SourceMapURL     string
+	ArchivedAt       string
 	SavedPath        string
 }
 
@@ -82,10 +83,54 @@ type Stats struct {
 	AssetsCollected       int
 }
 
-// Result contains collected unique JS assets and collection statistics.
+// Result contains collected unique JS assets, detected frameworks, and
+// collection statistics.
 type Result struct {
-	Assets []Asset
-	Stats  Stats
+	Assets     []Asset
+	Frameworks []string
+	Stats      Stats
+}
+
+// MergeAssets merges incoming assets into existing, deduplicating by SHA-256
+// hash while recording all observed URLs for duplicate content. It returns the
+// merged slice and the number of duplicates merged.
+func MergeAssets(existing, incoming []Asset) ([]Asset, int) {
+	indexByHash := make(map[string]int, len(existing)+len(incoming))
+	out := make([]Asset, 0, len(existing)+len(incoming))
+	for _, a := range existing {
+		if a.Hash == "" {
+			sum := sha256.Sum256(a.Content)
+			a.Hash = hex.EncodeToString(sum[:])
+		}
+		if len(a.URLs) == 0 && a.URL != "" {
+			a.URLs = []string{a.URL}
+		}
+		indexByHash[a.Hash] = len(out)
+		out = append(out, a)
+	}
+	merged := 0
+	for _, a := range incoming {
+		if a.Hash == "" {
+			sum := sha256.Sum256(a.Content)
+			a.Hash = hex.EncodeToString(sum[:])
+		}
+		if len(a.URLs) == 0 && a.URL != "" {
+			a.URLs = []string{a.URL}
+		}
+		if idx, ok := indexByHash[a.Hash]; ok {
+			for _, u := range a.URLs {
+				if !slices.Contains(out[idx].URLs, u) {
+					out[idx].URLs = append(out[idx].URLs, u)
+				}
+			}
+			slices.Sort(out[idx].URLs)
+			merged++
+			continue
+		}
+		indexByHash[a.Hash] = len(out)
+		out = append(out, a)
+	}
+	return out, merged
 }
 
 // Collector fetches HTML targets and recursively discovers JavaScript assets.

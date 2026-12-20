@@ -6,7 +6,7 @@ Static JavaScript attack-surface miner for bug bounty hunters and red/purple tea
 
 ## Status
 
-`jsmine` is currently in early development (Phase 3: source map recovery). `scan` collects JS assets, detects/parses/recovers v3 source maps safely, and emits `sourcemap-exposed` plus source-path intel findings. AST-based endpoint/secret/sink detectors land in subsequent phases.
+`jsmine` is currently in early development (Phase 5: AST-based endpoint & parameter extraction). `scan` collects JS assets, discovers lazy chunks, optionally queries Wayback (`--wayback`), recovers v3 source maps, fingerprints frameworks, and extracts endpoints/params/headers using `goja/parser` AST analysis with tolerant fallback.
 
 ## Features
 
@@ -19,15 +19,13 @@ Implemented:
 - Central hostile-content safety limits (`internal/limits`)
 - Hardened scope-gated HTTP fetcher (`internal/fetch`) with connection pooling, token-bucket rate limiting, retries (`429`/`Retry-After`), proxy/cookie/header/TLS options, `gzip`/`br`/`deflate` decoding with ratio and byte caps, and redirect scope re-checking
 - Recursive JS collector (`internal/collect`) extracting `<script src>`, inline scripts, `preload`/`modulepreload`, `<base href>`, JS imports, `importScripts`, service workers, optional `--probe`, SHA-256 deduplication, third-party filtering, and safe `--save-dir` persistence
+- Hidden & historical JS discovery (`internal/chunks`, `internal/wayback`): AST-assisted webpack/Vite/Next/Parcel/esbuild chunk reconstruction with fallback, framework fingerprinting (React/Next/Vue/Nuxt/Angular/Svelte), and opt-in Wayback CDX discovery (`--wayback`, `--wayback-limit`)
 - Source map recovery (`internal/sourcemap`) detecting headers, `sourceMappingURL` (including `data:` URIs), and `.map` probes; parsing v3 & indexed maps; path-traversal/symlink-safe tree reconstruction under `--maps-dir`; re-injecting recovered sources (`from_sourcemap`); and emitting exposure + `node_modules`/internal-path/redacted dev-username intel (see [docs/sourcemaps.md](docs/sourcemaps.md))
-- Deterministic output writers (`text`, `json`, `jsonl`, `md`) with default secret redaction and TTY-aware ANSI colors
+- AST-based endpoint & parameter extraction (`internal/jsast`, `internal/endpoints`) with constant folding, fallback tokenizer, `fetch`/`axios`/XHR/jQuery/`sendBeacon`/`WebSocket`/`EventSource`/`ky`/`superagent`/`got`/GraphQL/router extractors, base URL resolution, noise filtering, and global deduplication (see [docs/endpoints.md](docs/endpoints.md))
+- Deterministic output writers (`text` piping `METHOD URL` for endpoints, `json`, `jsonl`, `md`) with default secret redaction and TTY-aware ANSI colors
 - Structured stderr logging (`log/slog`) keeping stdout strictly for results
 
 Planned:
-
-- **Historical archive & chunk discovery** — lazy-loaded bundler chunks and optional archive URL discovery
-- **AST-based static analysis** — pure-Go JS parsing with depth/time budgets and tolerant fallback extraction
-- **Endpoint & parameter extraction** — API paths, URLs, GraphQL operations, WebSockets, and parameter names
 - **Secret detection** — RE2-safe patterns, entropy/context scoring, and default redaction (`--no-redact` to disable)
 - **DOM sinks, feature flags & dependency fingerprinting** — static identification of risky sinks, hidden flags, and bundled libraries
 - **YAML community rules** — extensible, RE2-safe rule engine

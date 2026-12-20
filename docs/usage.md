@@ -55,6 +55,8 @@ jsmine scan -l targets.txt -f md -o report.md
     --include-third-party   Include known third-party/vendor JS libraries
     --probe-maps            Probe .map suffix on first-party JS files (default true)
     --maps-dir string       Output directory for recovered source maps (default ./jsmine-out/<host>/sources/)
+    --wayback               Query Wayback CDX API for historical JS (explicit web.archive.org opt-in)
+    --wayback-limit int     Max historical JS snapshots from Wayback (default 50)
     --save-dir string       Save collected JS assets to directory (safe filenames)
 -o, --output string         Write results to file instead of stdout
 -f, --format string         Output format: text|json|jsonl|md (default "text")

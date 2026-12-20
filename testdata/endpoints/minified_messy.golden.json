@@ -1,0 +1,70 @@
+[
+  {
+    "method": "DELETE",
+    "url": "/v2/session",
+    "resolved_url": "https://m.example.com/api/v2/session",
+    "extraction": "ast",
+    "rule_id": "endpoint-superagent"
+  },
+  {
+    "method": "GET",
+    "url": "/v2/settings",
+    "resolved_url": "https://m.example.com/api/v2/settings",
+    "params": ["tab"],
+    "extraction": "ast",
+    "rule_id": "endpoint-ky"
+  },
+  {
+    "method": "PATCH",
+    "url": "/v2/items",
+    "resolved_url": "https://m.example.com/api/v2/items",
+    "params": ["limit", "offset"],
+    "extraction": "ast",
+    "rule_id": "endpoint-axios"
+  },
+  {
+    "method": "POST",
+    "url": "/v2/feedback",
+    "resolved_url": "https://m.example.com/api/v2/feedback",
+    "params": ["msg"],
+    "extraction": "ast",
+    "rule_id": "endpoint-jquery"
+  },
+  {
+    "method": "POST",
+    "url": "/v2/telemetry",
+    "resolved_url": "https://m.example.com/api/v2/telemetry",
+    "extraction": "ast",
+    "rule_id": "endpoint-sendbeacon"
+  },
+  {
+    "method": "POST",
+    "url": "/v2/webhook",
+    "resolved_url": "https://m.example.com/api/v2/webhook",
+    "params": ["event"],
+    "extraction": "ast",
+    "rule_id": "endpoint-got"
+  },
+  {
+    "method": "POST",
+    "url": "https://m.example.com/api/login",
+    "params": ["pass", "user"],
+    "headers": ["X-Client"],
+    "extraction": "ast",
+    "rule_id": "endpoint-fetch"
+  },
+  {
+    "method": "PUT",
+    "url": "/v2/profile",
+    "resolved_url": "https://m.example.com/api/v2/profile",
+    "extraction": "ast",
+    "rule_id": "endpoint-xhr"
+  },
+  {
+    "method": "SSE",
+    "url": "/v2/events",
+    "resolved_url": "https://m.example.com/api/v2/events",
+    "extraction": "ast",
+    "rule_id": "endpoint-eventsource"
+  }
+]
