@@ -6,19 +6,23 @@ Static JavaScript attack-surface miner for bug bounty hunters and red/purple tea
 
 ## Status
 
-`jsmine` is currently in early development (Phase 0: repository foundation). Only the `version` and `--help` commands are implemented today.
+`jsmine` is currently in early development (Phase 1: CLI framework, config loader, scope gate, and output writers). The `scan` command is wired end-to-end with a **stub collector** that validates scope and emits no findings yet.
 
 ## Features
 
 Implemented:
 
 - Single static binary (`CGO_ENABLED=0`) with build metadata injection (`jsmine version`)
-- Repository architecture and strict safety/scope design guidelines
+- Cobra CLI (`scan`, `version`, `rules` stub, `completion`) with authorized-testing notice and strict exit codes (`0`, `1`, `2`, `3`)
+- Zero-config YAML configuration (`./jsmine.yaml`, `~/.config/jsmine/config.yaml`) and `JSMINE_*` environment variable precedence
+- Scope gate (`internal/scope`) supporting exact hosts, `*.example.com` wildcards, `!` negations, path prefixes, IDNA/punycode normalization, and adversarial host/IP rejection
+- Central hostile-content safety limits (`internal/limits`)
+- Deterministic output writers (`text`, `json`, `jsonl`, `md`) with default secret redaction and TTY-aware ANSI colors
+- Structured stderr logging (`log/slog`) keeping stdout strictly for results
 
 Planned:
 
-- **Scope-gated fetching** — single outbound scope gate (including redirects), rate limiting, concurrency caps, proxy support (`--proxy`), and hostile-response limits
-- **Asset & chunk discovery** — HTML script collection, inline scripts, lazy-loaded bundler chunks, and optional historical archive discovery
+- **HTTP fetcher & asset collector** — rate-limited, scope-gated fetching with proxy support (`--proxy`), response/decompression caps, HTML script collection, inline scripts, lazy-loaded bundler chunks, and optional historical archive discovery
 - **Source map recovery** — path-traversal-safe extraction of original source files
 - **AST-based static analysis** — pure-Go JS parsing with depth/time budgets and tolerant fallback extraction
 - **Endpoint & parameter extraction** — API paths, URLs, GraphQL operations, WebSockets, and parameter names
@@ -26,7 +30,7 @@ Planned:
 - **DOM sinks, feature flags & dependency fingerprinting** — static identification of risky sinks, hidden flags, and bundled libraries
 - **YAML community rules** — extensible, RE2-safe rule engine
 - **Snapshot diffing & watch mode** — track attack-surface changes over time with optional opt-in notifications
-- **Pipe-friendly outputs & optional TUI** — plain text, JSON, JSONL, SARIF, and an interactive terminal viewer
+- **Interactive TUI** — optional terminal viewer
 
 ## Installation
 
@@ -44,14 +48,17 @@ make build
 ## Usage
 
 ```sh
-./bin/jsmine version
 ./bin/jsmine --help
+./bin/jsmine version
+./bin/jsmine scan -u https://example.com -f json
+./bin/jsmine completion zsh
 ```
 
-Planned pipeline usage (not yet implemented):
+Note: `scan` currently runs a stub collector that validates target scope and outputs an empty result set (`[]` for `-f json`). See [docs/usage.md](docs/usage.md) and [docs/configuration.md](docs/configuration.md) for full flag, config, and scope-file details.
+
+Planned pipeline usage (once collectors and detectors land):
 
 ```sh
-# Placeholder example for future release
 jsmine scan -u https://target.example | httpx | nuclei
 ```
 
@@ -61,8 +68,8 @@ jsmine scan -u https://target.example | httpx | nuclei
 | ---- | ------- |
 | `0` | Success |
 | `1` | Runtime error |
-| `2` | Usage error |
-| `3` | Findings present when `--fail-on` is set (planned) |
+| `2` | Usage or configuration error |
+| `3` | Findings present when `--fail-on` is set |
 
 ## Limitations
 

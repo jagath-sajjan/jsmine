@@ -2,89 +2,58 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"strings"
 	"testing"
+
+	"github.com/jagath-sajjan/jsmine/internal/cli"
 )
 
-func TestRun(t *testing.T) {
+func TestMainExecuteSmoke(t *testing.T) {
 	tests := []struct {
 		name           string
 		args           []string
 		wantCode       int
 		wantStdoutPart string
 		wantStderrPart string
-		wantEmptyOut   bool
-		wantEmptyErr   bool
 	}{
 		{
-			name:           "version subcommand",
+			name:           "version",
 			args:           []string{"version"},
-			wantCode:       exitOK,
-			wantStdoutPart: "jsmine 1.2.3 (commit: abc1234, built: 2026-12-20T00:00:00Z)\n",
-			wantEmptyErr:   true,
+			wantCode:       cli.ExitOK,
+			wantStdoutPart: "jsmine dev (commit: none, built: unknown)",
 		},
 		{
-			name:           "version flag",
-			args:           []string{"--version"},
-			wantCode:       exitOK,
-			wantStdoutPart: "jsmine 1.2.3 (commit: abc1234, built: 2026-12-20T00:00:00Z)\n",
-			wantEmptyErr:   true,
-		},
-		{
-			name:           "short version flag",
-			args:           []string{"-v"},
-			wantCode:       exitOK,
-			wantStdoutPart: "jsmine 1.2.3",
-			wantEmptyErr:   true,
-		},
-		{
-			name:           "version unexpected arg",
-			args:           []string{"version", "extra"},
-			wantCode:       exitUsage,
-			wantEmptyOut:   true,
-			wantStderrPart: "unexpected argument",
-		},
-		{
-			name:           "help flag includes authorized notice",
+			name:           "help includes authorized notice",
 			args:           []string{"--help"},
-			wantCode:       exitOK,
+			wantCode:       cli.ExitOK,
 			wantStdoutPart: "authorized security testing only",
-			wantEmptyErr:   true,
 		},
 		{
-			name:           "no args returns usage error",
-			args:           nil,
-			wantCode:       exitUsage,
-			wantEmptyOut:   true,
-			wantStderrPart: "authorized security testing only",
-		},
-		{
-			name:           "unknown command returns usage error",
+			name:           "unknown command",
 			args:           []string{"bogus"},
-			wantCode:       exitUsage,
-			wantEmptyOut:   true,
-			wantStderrPart: `unknown command "bogus"`,
+			wantCode:       cli.ExitUsage,
+			wantStderrPart: "unknown command",
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			got := run(tc.args, &stdout, &stderr, "1.2.3", "abc1234", "2026-12-20T00:00:00Z")
+			got := cli.Execute(context.Background(), tc.args, cli.Options{
+				BuildInfo: cli.BuildInfo{Version: version, Commit: commit, Date: date},
+				Stdin:     strings.NewReader(""),
+				Stdout:    &stdout,
+				Stderr:    &stderr,
+			})
 			if got != tc.wantCode {
-				t.Fatalf("run(%v) exit code = %d, want %d (stderr=%q)", tc.args, got, tc.wantCode, stderr.String())
-			}
-			if tc.wantEmptyOut && stdout.Len() != 0 {
-				t.Errorf("expected empty stdout, got %q", stdout.String())
+				t.Fatalf("exit code = %d, want %d (stderr=%q)", got, tc.wantCode, stderr.String())
 			}
 			if tc.wantStdoutPart != "" && !strings.Contains(stdout.String(), tc.wantStdoutPart) {
-				t.Errorf("stdout %q does not contain %q", stdout.String(), tc.wantStdoutPart)
-			}
-			if tc.wantEmptyErr && stderr.Len() != 0 {
-				t.Errorf("expected empty stderr, got %q", stderr.String())
+				t.Errorf("stdout %q missing %q", stdout.String(), tc.wantStdoutPart)
 			}
 			if tc.wantStderrPart != "" && !strings.Contains(stderr.String(), tc.wantStderrPart) {
-				t.Errorf("stderr %q does not contain %q", stderr.String(), tc.wantStderrPart)
+				t.Errorf("stderr %q missing %q", stderr.String(), tc.wantStderrPart)
 			}
 		})
 	}

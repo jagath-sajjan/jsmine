@@ -1,0 +1,525 @@
+package cli
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/jagath-sajjan/jsmine/internal/config"
+	"github.com/jagath-sajjan/jsmine/internal/output"
+	"github.com/jagath-sajjan/jsmine/internal/scope"
+)
+
+// Process exit codes returned by jsmine.
+const (
+	ExitOK       = 0
+	ExitError    = 1
+	ExitUsage    = 2
+	ExitFindings = 3
+)
+
+const authorizedUseNotice = "WARNING: For authorized security testing only. Only scan targets you have explicit permission to test."
+
+// BuildInfo carries version metadata injected at build time.
+type BuildInfo struct {
+	Version string
+	Commit  string
+	Date    string
+}
+
+// ScanRequest is passed to a Scanner implementation for a single scan run.
+type ScanRequest struct {
+	Targets []string
+	Config  config.Config
+	Scope   *scope.Gate
+	Logger  *slog.Logger
+}
+
+// Scanner executes a scan against in-scope targets and returns findings.
+type Scanner interface {
+	Scan(ctx context.Context, req ScanRequest) ([]output.Finding, error)
+}
+
+// stubScanner is the Phase 1 placeholder collector. It validates target scope
+// and emits no findings.
+type stubScanner struct{}
+
+func (stubScanner) Scan(ctx context.Context, req ScanRequest) ([]output.Finding, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("scan cancelled: %w", err)
+	}
+	allowedCount := 0
+	for _, target := range req.Targets {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("scan cancelled: %w", err)
+		}
+		ok, reason := req.Scope.Allowed(target)
+		if !ok {
+			req.Logger.Warn("target skipped (out of scope)", "target", target, "reason", reason)
+			continue
+		}
+		allowedCount++
+		req.Logger.Debug("target accepted (stub collector)", "target", target, "reason", reason)
+	}
+	req.Logger.Info("stub scan complete", "targets_allowed", allowedCount, "targets_total", len(req.Targets))
+	return nil, nil
+}
+
+// Options configures CLI execution without relying on package globals.
+type Options struct {
+	BuildInfo   BuildInfo
+	Stdin       io.Reader
+	Stdout      io.Writer
+	Stderr      io.Writer
+	ConfigPaths []string
+	LookupEnv   func(string) (string, bool)
+	Scanner     Scanner
+}
+
+type exitError struct {
+	code int
+	err  error
+}
+
+func (e *exitError) Error() string { return e.err.Error() }
+func (e *exitError) Unwrap() error { return e.err }
+
+func usageErr(err error) error {
+	return &exitError{code: ExitUsage, err: err}
+}
+
+func runtimeErr(err error) error {
+	return &exitError{code: ExitError, err: err}
+}
+
+// Execute builds the cobra command tree, runs args, and returns an exit code.
+func Execute(ctx context.Context, args []string, opts Options) int {
+	if opts.Stdin == nil {
+		opts.Stdin = os.Stdin
+	}
+	if opts.Stdout == nil {
+		opts.Stdout = os.Stdout
+	}
+	if opts.Stderr == nil {
+		opts.Stderr = os.Stderr
+	}
+	if opts.BuildInfo.Version == "" {
+		opts.BuildInfo.Version = "dev"
+	}
+	if opts.BuildInfo.Commit == "" {
+		opts.BuildInfo.Commit = "none"
+	}
+	if opts.BuildInfo.Date == "" {
+		opts.BuildInfo.Date = "unknown"
+	}
+	if opts.Scanner == nil {
+		opts.Scanner = stubScanner{}
+	}
+
+	root := NewRootCommand(opts)
+	root.SetArgs(args)
+	root.SetIn(opts.Stdin)
+	root.SetOut(opts.Stdout)
+	root.SetErr(opts.Stderr)
+
+	err := root.ExecuteContext(ctx)
+	if err == nil {
+		return ExitOK
+	}
+
+	var ee *exitError
+	if errors.As(err, &ee) {
+		if ee.err != nil {
+			_, _ = fmt.Fprintf(opts.Stderr, "jsmine: %v\n", ee.err)
+		}
+		return ee.code
+	}
+
+	// Cobra flag/argument errors are usage errors.
+	_, _ = fmt.Fprintf(opts.Stderr, "jsmine: %v\n", err)
+	return ExitUsage
+}
+
+// NewRootCommand constructs the root cobra command and all subcommands.
+func NewRootCommand(opts Options) *cobra.Command {
+	root := &cobra.Command{
+		Use:   "jsmine",
+		Short: "Static JavaScript attack-surface miner",
+		Long: "jsmine mines JavaScript files for attack surface (endpoints, secrets, params, hidden features, DOM sinks) using static analysis only.\n\n" +
+			authorizedUseNotice + "\n\n" +
+			"Results are written to stdout; logs, progress, and warnings go to stderr.",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return usageErr(errors.New("a subcommand is required (try 'jsmine --help')"))
+		},
+	}
+
+	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
+		return usageErr(err)
+	})
+
+	root.AddCommand(
+		newScanCommand(opts),
+		newVersionCommand(opts),
+		newRulesCommand(opts),
+		newCompletionCommand(opts),
+	)
+
+	return root
+}
+
+type scanFlags struct {
+	urls          []string
+	listPath      string
+	scopeFile     string
+	includeHosts  []string
+	concurrency   int
+	rate          float64
+	timeout       time.Duration
+	retries       int
+	headers       []string
+	cookie        string
+	userAgent     string
+	proxy         string
+	insecure      bool
+	outputPath    string
+	format        string
+	minConfidence int
+	noRedact      bool
+	quiet         bool
+	verbose       bool
+	noColor       bool
+	failOn        string
+}
+
+func newScanCommand(opts Options) *cobra.Command {
+	var sf scanFlags
+
+	cmd := &cobra.Command{
+		Use:   "scan",
+		Short: "Scan target URLs for JavaScript attack surface",
+		Long: "Collect and statically analyze JavaScript assets from in-scope targets.\n\n" +
+			authorizedUseNotice + "\n\n" +
+			"Note: Phase 1 wires a stub collector that validates scope and emits no findings.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runScan(cmd, opts, &sf)
+		},
+	}
+
+	f := cmd.Flags()
+	f.StringArrayVarP(&sf.urls, "url", "u", nil, "Target URL to scan (repeatable)")
+	f.StringVarP(&sf.listPath, "list", "l", "", "File containing target URLs, one per line ('-' for stdin)")
+	f.StringVar(&sf.scopeFile, "scope-file", "", "Path to scope rules file")
+	f.StringArrayVar(&sf.includeHosts, "include-host", nil, "Additional host or scope rule to allow (repeatable)")
+	f.IntVarP(&sf.concurrency, "concurrency", "c", config.DefaultConcurrency, "Maximum concurrent workers")
+	f.Float64Var(&sf.rate, "rate", config.DefaultRate, "Maximum requests per second")
+	f.DurationVar(&sf.timeout, "timeout", config.DefaultTimeout, "Per-request timeout")
+	f.IntVar(&sf.retries, "retries", config.DefaultRetries, "Maximum retries for transient errors")
+	f.StringArrayVarP(&sf.headers, "header", "H", nil, "Custom HTTP header 'Name: Value' (repeatable)")
+	f.StringVar(&sf.cookie, "cookie", "", "Cookie header value to include on requests")
+	f.StringVar(&sf.userAgent, "user-agent", "", "Custom HTTP User-Agent")
+	f.StringVar(&sf.proxy, "proxy", "", "HTTP/HTTPS/SOCKS5 proxy URL (e.g. http://127.0.0.1:8080)")
+	f.BoolVar(&sf.insecure, "insecure", false, "Skip TLS certificate verification")
+	f.StringVarP(&sf.outputPath, "output", "o", "", "Write results to file instead of stdout")
+	f.StringVarP(&sf.format, "format", "f", config.DefaultFormat, "Output format: text|json|jsonl|md")
+	f.IntVar(&sf.minConfidence, "min-confidence", config.DefaultMinConfidence, "Minimum finding confidence (0-100)")
+	f.BoolVar(&sf.noRedact, "no-redact", false, "Print full secret values instead of redacting them")
+	f.BoolVarP(&sf.quiet, "quiet", "q", false, "Suppress info and warning logs on stderr")
+	f.BoolVarP(&sf.verbose, "verbose", "v", false, "Enable debug logging on stderr")
+	f.BoolVar(&sf.noColor, "no-color", false, "Disable ANSI color output")
+	f.StringVar(&sf.failOn, "fail-on", "", "Exit with code 3 if findings meet or exceed severity (info|low|medium|high|critical)")
+
+	return cmd
+}
+
+func runScan(cmd *cobra.Command, opts Options, sf *scanFlags) error {
+	overrides := buildOverrides(cmd, sf)
+	defaultUA := fmt.Sprintf("jsmine/%s (+https://github.com/jagath-sajjan/jsmine)", opts.BuildInfo.Version)
+
+	cfg, err := config.Load(config.LoadOptions{
+		ConfigPaths:      opts.ConfigPaths,
+		LookupEnv:        opts.LookupEnv,
+		Flags:            overrides,
+		DefaultUserAgent: defaultUA,
+	})
+	if err != nil {
+		return usageErr(fmt.Errorf("configuration error: %w", err))
+	}
+
+	logger := NewLogger(opts.Stderr, cfg.Quiet, cfg.Verbose)
+
+	targets, err := collectTargets(sf.urls, sf.listPath, opts.Stdin, cfg.Limits.MaxTargets)
+	if err != nil {
+		return usageErr(err)
+	}
+	if len(targets) == 0 {
+		return usageErr(errors.New("no targets provided (use -u, -l, or pipe URLs via stdin)"))
+	}
+
+	gate, err := scope.BuildGate(targets, cfg.IncludeHosts, cfg.ScopeFile)
+	if err != nil {
+		return usageErr(err)
+	}
+	allowCount, denyCount := gate.RuleCount()
+	logger.Debug("scope gate initialized", "allow_rules", allowCount, "deny_rules", denyCount)
+
+	findings, err := opts.Scanner.Scan(cmd.Context(), ScanRequest{
+		Targets: targets,
+		Config:  cfg,
+		Scope:   gate,
+		Logger:  logger,
+	})
+	if err != nil {
+		return runtimeErr(fmt.Errorf("scan failed: %w", err))
+	}
+
+	filtered := output.FilterByConfidence(findings, cfg.MinConfidence)
+
+	var outWriter io.Writer = opts.Stdout
+	var outFile *os.File
+	color := output.ShouldColor(opts.Stdout, cfg.NoColor, opts.LookupEnv)
+	if cfg.Output != "" {
+		f, err := os.Create(cfg.Output)
+		if err != nil {
+			return runtimeErr(fmt.Errorf("open output file %q: %w", cfg.Output, err))
+		}
+		outFile = f
+		outWriter = f
+		color = false
+		defer func() {
+			if closeErr := outFile.Close(); closeErr != nil {
+				logger.Error("failed to close output file", "path", cfg.Output, "err", closeErr)
+			}
+		}()
+	}
+
+	if err := output.Write(outWriter, filtered, output.Options{
+		Format:   cfg.Format,
+		NoRedact: cfg.NoRedact,
+		Color:    color,
+	}); err != nil {
+		return runtimeErr(err)
+	}
+
+	if cfg.FailOn != "" && output.HasSeverityAtOrAbove(filtered, cfg.FailOn) {
+		return &exitError{
+			code: ExitFindings,
+			err:  fmt.Errorf("findings present at or above severity %q", cfg.FailOn),
+		}
+	}
+	return nil
+}
+
+func buildOverrides(cmd *cobra.Command, sf *scanFlags) config.Overrides {
+	flags := cmd.Flags()
+	var ov config.Overrides
+	if flags.Changed("concurrency") {
+		v := sf.concurrency
+		ov.Concurrency = &v
+	}
+	if flags.Changed("rate") {
+		v := sf.rate
+		ov.Rate = &v
+	}
+	if flags.Changed("timeout") {
+		v := sf.timeout
+		ov.Timeout = &v
+	}
+	if flags.Changed("retries") {
+		v := sf.retries
+		ov.Retries = &v
+	}
+	if flags.Changed("header") {
+		ov.Headers = sf.headers
+		ov.HasHeaders = true
+	}
+	if flags.Changed("cookie") {
+		v := sf.cookie
+		ov.Cookie = &v
+	}
+	if flags.Changed("user-agent") {
+		v := sf.userAgent
+		ov.UserAgent = &v
+	}
+	if flags.Changed("proxy") {
+		v := sf.proxy
+		ov.Proxy = &v
+	}
+	if flags.Changed("insecure") {
+		v := sf.insecure
+		ov.Insecure = &v
+	}
+	if flags.Changed("scope-file") {
+		v := sf.scopeFile
+		ov.ScopeFile = &v
+	}
+	if flags.Changed("include-host") {
+		ov.IncludeHosts = sf.includeHosts
+		ov.HasInclude = true
+	}
+	if flags.Changed("output") {
+		v := sf.outputPath
+		ov.Output = &v
+	}
+	if flags.Changed("format") {
+		v := sf.format
+		ov.Format = &v
+	}
+	if flags.Changed("min-confidence") {
+		v := sf.minConfidence
+		ov.MinConfidence = &v
+	}
+	if flags.Changed("no-redact") {
+		v := sf.noRedact
+		ov.NoRedact = &v
+	}
+	if flags.Changed("quiet") {
+		v := sf.quiet
+		ov.Quiet = &v
+	}
+	if flags.Changed("verbose") {
+		v := sf.verbose
+		ov.Verbose = &v
+	}
+	if flags.Changed("no-color") {
+		v := sf.noColor
+		ov.NoColor = &v
+	}
+	if flags.Changed("fail-on") {
+		v := sf.failOn
+		ov.FailOn = &v
+	}
+	return ov
+}
+
+func collectTargets(urls []string, listPath string, stdin io.Reader, maxTargets int) ([]string, error) {
+	seen := make(map[string]struct{}, len(urls))
+	var targets []string
+	add := func(raw string) error {
+		t := strings.TrimSpace(raw)
+		if t == "" || strings.HasPrefix(t, "#") {
+			return nil
+		}
+		if _, exists := seen[t]; exists {
+			return nil
+		}
+		if len(targets) >= maxTargets {
+			return fmt.Errorf("target count exceeds limit of %d", maxTargets)
+		}
+		seen[t] = struct{}{}
+		targets = append(targets, t)
+		return nil
+	}
+
+	for _, u := range urls {
+		if err := add(u); err != nil {
+			return nil, err
+		}
+	}
+
+	switch {
+	case listPath == "-":
+		if err := readTargets(stdin, add); err != nil {
+			return nil, fmt.Errorf("read targets from stdin: %w", err)
+		}
+	case listPath != "":
+		f, err := os.Open(listPath)
+		if err != nil {
+			return nil, fmt.Errorf("open target list %q: %w", listPath, err)
+		}
+		defer f.Close()
+		if err := readTargets(f, add); err != nil {
+			return nil, fmt.Errorf("read target list %q: %w", listPath, err)
+		}
+	case len(urls) == 0 && !output.IsTerminal(stdin):
+		if err := readTargets(stdin, add); err != nil {
+			return nil, fmt.Errorf("read targets from stdin: %w", err)
+		}
+	}
+
+	return targets, nil
+}
+
+func readTargets(r io.Reader, add func(string) error) error {
+	scanner := bufio.NewScanner(r)
+	for scanner.Scan() {
+		if err := add(scanner.Text()); err != nil {
+			return err
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("scan target lines: %w", err)
+	}
+	return nil
+}
+
+func newVersionCommand(opts Options) *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print build version information",
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			_, err := fmt.Fprintf(opts.Stdout, "jsmine %s (commit: %s, built: %s)\n",
+				opts.BuildInfo.Version, opts.BuildInfo.Commit, opts.BuildInfo.Date)
+			if err != nil {
+				return runtimeErr(fmt.Errorf("write version: %w", err))
+			}
+			return nil
+		},
+	}
+}
+
+func newRulesCommand(opts Options) *cobra.Command {
+	return &cobra.Command{
+		Use:   "rules",
+		Short: "Inspect and validate YAML detection rules (planned)",
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			_, err := fmt.Fprintln(opts.Stderr, "jsmine: YAML rules engine is not implemented yet (planned for a later phase)")
+			if err != nil {
+				return runtimeErr(err)
+			}
+			return nil
+		},
+	}
+}
+
+func newCompletionCommand(opts Options) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:       "completion [bash|zsh|fish|powershell]",
+		Short:     "Generate shell completion script",
+		Args:      cobra.ExactArgs(1),
+		ValidArgs: []string{"bash", "zsh", "fish", "powershell"},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			root := cmd.Root()
+			var err error
+			switch args[0] {
+			case "bash":
+				err = root.GenBashCompletion(opts.Stdout)
+			case "zsh":
+				err = root.GenZshCompletion(opts.Stdout)
+			case "fish":
+				err = root.GenFishCompletion(opts.Stdout, true)
+			case "powershell":
+				err = root.GenPowerShellCompletionWithDesc(opts.Stdout)
+			default:
+				return usageErr(fmt.Errorf("unsupported shell %q (choose bash, zsh, fish, or powershell)", args[0]))
+			}
+			if err != nil {
+				return runtimeErr(fmt.Errorf("generate completion: %w", err))
+			}
+			return nil
+		},
+	}
+	return cmd
+}

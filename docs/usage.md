@@ -1,0 +1,84 @@
+# Usage
+
+> **Authorized testing only.** Only use `jsmine` against targets you own or have
+> explicit written permission to test. `jsmine` performs static analysis only.
+
+## Commands
+
+| Command | Description |
+| --- | --- |
+| `jsmine scan` | Scan target URLs for JavaScript attack surface (currently uses a stub collector in Phase 1). |
+| `jsmine version` | Print version, commit, and build date. |
+| `jsmine rules` | Inspect and validate YAML rules (stub; planned for a later phase). |
+| `jsmine completion [bash\|zsh\|fish\|powershell]` | Generate shell completion scripts. |
+
+## Targets & Piping
+
+Targets can be provided via:
+
+- Repeatable `-u` / `--url` flags
+- A target file via `-l` / `--list` (lines starting with `#` and blank lines are ignored)
+- Standard input via `-l -` or piped stdin when no `-u` flag is passed
+
+`stdout` carries results only. Logs, progress, and warnings are emitted to
+`stderr`, so pipelines stay clean:
+
+```sh
+# Current Phase 1 smoke test (stub collector emits empty JSON array)
+jsmine scan -u https://example.com -f json
+
+# Pipe target list from stdin
+printf 'https://example.com\n' | jsmine scan -f jsonl -q
+
+# Write markdown report to file while keeping logs on stderr
+jsmine scan -l targets.txt -f md -o report.md
+```
+
+## Key `scan` Flags
+
+```text
+-u, --url stringArray       Target URL to scan (repeatable)
+-l, --list string           Target list file ('-' for stdin)
+    --scope-file string     Path to scope rules file
+    --include-host strings  Additional host or scope rule to allow (repeatable)
+-c, --concurrency int       Maximum concurrent workers (default 10)
+    --rate float            Maximum requests per second (default 10)
+    --timeout duration      Per-request timeout (default 15s)
+    --retries int           Maximum retries for transient errors (default 2)
+-H, --header stringArray    Custom HTTP header 'Name: Value' (repeatable)
+    --cookie string         Cookie header value
+    --user-agent string     Custom HTTP User-Agent
+    --proxy string          Proxy URL (e.g. http://127.0.0.1:8080)
+    --insecure              Skip TLS certificate verification
+-o, --output string         Write results to file instead of stdout
+-f, --format string         Output format: text|json|jsonl|md (default "text")
+    --min-confidence int    Minimum finding confidence 0-100 (default 0)
+    --no-redact             Print full secret values instead of redacting
+-q, --quiet                 Suppress info and warning logs on stderr
+-v, --verbose               Enable debug logging on stderr
+    --no-color              Disable ANSI color output
+    --fail-on string        Exit 3 when findings >= severity (info|low|medium|high|critical)
+```
+
+See [configuration.md](configuration.md) for YAML config files, environment
+variables, limits, and scope-file syntax.
+
+## Output Formats & Redaction
+
+- `text`: `[SEVERITY] [type] value (source:line:col, conf=N)` with ANSI color only when `stdout` is a TTY and neither `--no-color`, `NO_COLOR`, nor `TERM=dumb` is set.
+- `json`: pretty-printed JSON array (`[]` when empty), deterministically sorted.
+- `jsonl`: one JSON object per line.
+- `md`: Markdown table with escaped pipe and newline characters.
+
+Findings with `type: "secret"` are redacted by default (prefix/suffix only),
+including matching substrings inside `context`. Pass `--no-redact` to print full
+values.
+
+## Exit Codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Success |
+| `1` | Runtime error |
+| `2` | Usage or configuration error |
+| `3` | Findings present at or above `--fail-on` severity |
