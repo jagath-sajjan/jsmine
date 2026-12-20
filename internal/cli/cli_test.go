@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/jagath-sajjan/jsmine/internal/collect"
 	"github.com/jagath-sajjan/jsmine/internal/output"
 )
 
@@ -101,16 +104,17 @@ func TestExecuteCommands(t *testing.T) {
 			wantStderrPart: "no targets provided",
 		},
 		{
-			name:           "scan with stub collector produces valid empty json",
+			name:           "scan with empty scanner produces valid empty json",
 			args:           []string{"scan", "-u", "https://example.com", "-f", "json"},
+			scanner:        fakeScanner{},
 			wantCode:       ExitOK,
 			wantStdoutJSON: "[]",
-			wantStderrPart: "stub scan complete",
 		},
 		{
 			name:           "scan with piped stdin targets",
 			args:           []string{"scan", "-f", "json", "-q"},
 			stdin:          "# comment\nhttps://example.com/a.js\n",
+			scanner:        fakeScanner{},
 			wantCode:       ExitOK,
 			wantStdoutJSON: "[]",
 		},
@@ -218,6 +222,7 @@ func TestScanListAndOutputFile(t *testing.T) {
 		Stderr:      &stderr,
 		ConfigPaths: []string{filepath.Join(dir, "missing.yaml")},
 		LookupEnv:   func(string) (string, bool) { return "", false },
+		Scanner:     fakeScanner{},
 	})
 	if code != ExitOK {
 		t.Fatalf("Execute failed: code=%d stderr=%q", code, stderr.String())
@@ -231,5 +236,51 @@ func TestScanListAndOutputFile(t *testing.T) {
 	}
 	if strings.TrimSpace(string(data)) != "[]" {
 		t.Errorf("output file = %q, want []", string(data))
+	}
+}
+
+type recordingAnalyzer struct {
+	gotAssets int
+}
+
+func (a *recordingAnalyzer) Analyze(_ context.Context, collected *collect.Result, _ ScanRequest) ([]output.Finding, error) {
+	a.gotAssets = len(collected.Assets)
+	return nil, nil
+}
+
+func TestScanCollectEndToEndLocalhost(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(`<html><head><script src="/app.js"></script></head></html>`))
+	})
+	mux.HandleFunc("/app.js", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/javascript")
+		_, _ = w.Write([]byte(`console.log("hi");`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	analyzer := &recordingAnalyzer{}
+	var stdout, stderr bytes.Buffer
+	code := Execute(context.Background(), []string{"scan", "-u", srv.URL, "-f", "json", "--depth", "1", "--rate", "100"}, Options{
+		Stdin:       strings.NewReader(""),
+		Stdout:      &stdout,
+		Stderr:      &stderr,
+		ConfigPaths: []string{filepath.Join(t.TempDir(), "missing.yaml")},
+		LookupEnv:   func(string) (string, bool) { return "", false },
+		Analyzer:    analyzer,
+	})
+	if code != ExitOK {
+		t.Fatalf("Execute failed: code=%d stderr=%q", code, stderr.String())
+	}
+	if strings.TrimSpace(stdout.String()) != "[]" {
+		t.Errorf("stdout = %q, want []", stdout.String())
+	}
+	if analyzer.gotAssets != 1 {
+		t.Errorf("analyzer received %d assets, want 1", analyzer.gotAssets)
+	}
+	if !strings.Contains(stderr.String(), "collection complete") {
+		t.Errorf("expected collection summary in stderr, got %q", stderr.String())
 	}
 }

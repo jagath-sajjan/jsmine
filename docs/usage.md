@@ -50,6 +50,10 @@ jsmine scan -l targets.txt -f md -o report.md
     --user-agent string     Custom HTTP User-Agent
     --proxy string          Proxy URL (e.g. http://127.0.0.1:8080)
     --insecure              Skip TLS certificate verification
+    --depth int             Max recursion depth for JS-to-JS discovery (default 2)
+    --probe                 Probe common JS and manifest paths on target origins
+    --include-third-party   Include known third-party/vendor JS libraries
+    --save-dir string       Save collected JS assets to directory (safe filenames)
 -o, --output string         Write results to file instead of stdout
 -f, --format string         Output format: text|json|jsonl|md (default "text")
     --min-confidence int    Minimum finding confidence 0-100 (default 0)

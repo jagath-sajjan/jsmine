@@ -13,7 +13,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/jagath-sajjan/jsmine/internal/collect"
 	"github.com/jagath-sajjan/jsmine/internal/config"
+	"github.com/jagath-sajjan/jsmine/internal/fetch"
 	"github.com/jagath-sajjan/jsmine/internal/output"
 	"github.com/jagath-sajjan/jsmine/internal/scope"
 )
@@ -48,29 +50,61 @@ type Scanner interface {
 	Scan(ctx context.Context, req ScanRequest) ([]output.Finding, error)
 }
 
-// stubScanner is the Phase 1 placeholder collector. It validates target scope
-// and emits no findings.
-type stubScanner struct{}
+// Analyzer processes collected JavaScript assets and produces findings.
+type Analyzer interface {
+	Analyze(ctx context.Context, collected *collect.Result, req ScanRequest) ([]output.Finding, error)
+}
 
-func (stubScanner) Scan(ctx context.Context, req ScanRequest) ([]output.Finding, error) {
+// collectScanner fetches and collects JavaScript assets using internal/fetch
+// and internal/collect, then delegates analysis to an Analyzer.
+type collectScanner struct {
+	analyzer Analyzer
+}
+
+func (s collectScanner) Scan(ctx context.Context, req ScanRequest) ([]output.Finding, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("scan cancelled: %w", err)
 	}
-	allowedCount := 0
-	for _, target := range req.Targets {
-		if err := ctx.Err(); err != nil {
-			return nil, fmt.Errorf("scan cancelled: %w", err)
-		}
-		ok, reason := req.Scope.Allowed(target)
-		if !ok {
-			req.Logger.Warn("target skipped (out of scope)", "target", target, "reason", reason)
-			continue
-		}
-		allowedCount++
-		req.Logger.Debug("target accepted (stub collector)", "target", target, "reason", reason)
+	client, err := fetch.New(fetch.Options{
+		Scope:     req.Scope,
+		Limits:    req.Config.Limits,
+		Rate:      req.Config.Rate,
+		Timeout:   req.Config.Timeout,
+		Retries:   req.Config.Retries,
+		Headers:   req.Config.Headers,
+		Cookie:    req.Config.Cookie,
+		UserAgent: req.Config.UserAgent,
+		Proxy:     req.Config.Proxy,
+		Insecure:  req.Config.Insecure,
+		Logger:    req.Logger,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create HTTP client: %w", err)
 	}
-	req.Logger.Info("stub scan complete", "targets_allowed", allowedCount, "targets_total", len(req.Targets))
-	return nil, nil
+	defer client.CloseIdleConnections()
+
+	collector, err := collect.New(collect.Options{
+		Fetcher:           client,
+		Scope:             req.Scope,
+		Concurrency:       req.Config.Concurrency,
+		Depth:             req.Config.Depth,
+		Probe:             req.Config.Probe,
+		IncludeThirdParty: req.Config.IncludeThirdParty,
+		SaveDir:           req.Config.SaveDir,
+		Logger:            req.Logger,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create collector: %w", err)
+	}
+
+	collected, err := collector.Collect(ctx, req.Targets)
+	if err != nil {
+		return nil, fmt.Errorf("collect assets: %w", err)
+	}
+	if s.analyzer == nil {
+		return nil, nil
+	}
+	return s.analyzer.Analyze(ctx, collected, req)
 }
 
 // Options configures CLI execution without relying on package globals.
@@ -82,6 +116,7 @@ type Options struct {
 	ConfigPaths []string
 	LookupEnv   func(string) (string, bool)
 	Scanner     Scanner
+	Analyzer    Analyzer
 }
 
 type exitError struct {
@@ -121,7 +156,7 @@ func Execute(ctx context.Context, args []string, opts Options) int {
 		opts.BuildInfo.Date = "unknown"
 	}
 	if opts.Scanner == nil {
-		opts.Scanner = stubScanner{}
+		opts.Scanner = collectScanner{analyzer: opts.Analyzer}
 	}
 
 	root := NewRootCommand(opts)
@@ -178,27 +213,31 @@ func NewRootCommand(opts Options) *cobra.Command {
 }
 
 type scanFlags struct {
-	urls          []string
-	listPath      string
-	scopeFile     string
-	includeHosts  []string
-	concurrency   int
-	rate          float64
-	timeout       time.Duration
-	retries       int
-	headers       []string
-	cookie        string
-	userAgent     string
-	proxy         string
-	insecure      bool
-	outputPath    string
-	format        string
-	minConfidence int
-	noRedact      bool
-	quiet         bool
-	verbose       bool
-	noColor       bool
-	failOn        string
+	urls              []string
+	listPath          string
+	scopeFile         string
+	includeHosts      []string
+	concurrency       int
+	rate              float64
+	timeout           time.Duration
+	retries           int
+	headers           []string
+	cookie            string
+	userAgent         string
+	proxy             string
+	insecure          bool
+	depth             int
+	probe             bool
+	includeThirdParty bool
+	saveDir           string
+	outputPath        string
+	format            string
+	minConfidence     int
+	noRedact          bool
+	quiet             bool
+	verbose           bool
+	noColor           bool
+	failOn            string
 }
 
 func newScanCommand(opts Options) *cobra.Command {
@@ -209,7 +248,7 @@ func newScanCommand(opts Options) *cobra.Command {
 		Short: "Scan target URLs for JavaScript attack surface",
 		Long: "Collect and statically analyze JavaScript assets from in-scope targets.\n\n" +
 			authorizedUseNotice + "\n\n" +
-			"Note: Phase 1 wires a stub collector that validates scope and emits no findings.",
+			"Note: Static detectors (endpoints, secrets, sinks) land in later phases.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runScan(cmd, opts, &sf)
@@ -230,6 +269,10 @@ func newScanCommand(opts Options) *cobra.Command {
 	f.StringVar(&sf.userAgent, "user-agent", "", "Custom HTTP User-Agent")
 	f.StringVar(&sf.proxy, "proxy", "", "HTTP/HTTPS/SOCKS5 proxy URL (e.g. http://127.0.0.1:8080)")
 	f.BoolVar(&sf.insecure, "insecure", false, "Skip TLS certificate verification")
+	f.IntVar(&sf.depth, "depth", config.DefaultDepth, "Max recursion depth for JS-to-JS reference discovery")
+	f.BoolVar(&sf.probe, "probe", false, "Probe common JS and manifest paths on target origins")
+	f.BoolVar(&sf.includeThirdParty, "include-third-party", false, "Include known third-party/vendor JS libraries")
+	f.StringVar(&sf.saveDir, "save-dir", "", "Save collected JS assets to this directory using safe filenames")
 	f.StringVarP(&sf.outputPath, "output", "o", "", "Write results to file instead of stdout")
 	f.StringVarP(&sf.format, "format", "f", config.DefaultFormat, "Output format: text|json|jsonl|md")
 	f.IntVar(&sf.minConfidence, "min-confidence", config.DefaultMinConfidence, "Minimum finding confidence (0-100)")
@@ -358,6 +401,22 @@ func buildOverrides(cmd *cobra.Command, sf *scanFlags) config.Overrides {
 	if flags.Changed("insecure") {
 		v := sf.insecure
 		ov.Insecure = &v
+	}
+	if flags.Changed("depth") {
+		v := sf.depth
+		ov.Depth = &v
+	}
+	if flags.Changed("probe") {
+		v := sf.probe
+		ov.Probe = &v
+	}
+	if flags.Changed("include-third-party") {
+		v := sf.includeThirdParty
+		ov.IncludeThirdParty = &v
+	}
+	if flags.Changed("save-dir") {
+		v := sf.saveDir
+		ov.SaveDir = &v
 	}
 	if flags.Changed("scope-file") {
 		v := sf.scopeFile

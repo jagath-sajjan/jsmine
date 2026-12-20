@@ -6,7 +6,7 @@ Static JavaScript attack-surface miner for bug bounty hunters and red/purple tea
 
 ## Status
 
-`jsmine` is currently in early development (Phase 1: CLI framework, config loader, scope gate, and output writers). The `scan` command is wired end-to-end with a **stub collector** that validates scope and emits no findings yet.
+`jsmine` is currently in early development (Phase 2: hardened HTTP fetcher and recursive JS collector). `scan` fetches and collects JS assets through the scope gate, but static detectors (endpoints, secrets, sinks) are not yet wired, so findings output is still empty (`[]` for `-f json`).
 
 ## Features
 
@@ -17,12 +17,14 @@ Implemented:
 - Zero-config YAML configuration (`./jsmine.yaml`, `~/.config/jsmine/config.yaml`) and `JSMINE_*` environment variable precedence
 - Scope gate (`internal/scope`) supporting exact hosts, `*.example.com` wildcards, `!` negations, path prefixes, IDNA/punycode normalization, and adversarial host/IP rejection
 - Central hostile-content safety limits (`internal/limits`)
+- Hardened scope-gated HTTP fetcher (`internal/fetch`) with connection pooling, token-bucket rate limiting, retries (`429`/`Retry-After`), proxy/cookie/header/TLS options, `gzip`/`br`/`deflate` decoding with ratio and byte caps, and redirect scope re-checking
+- Recursive JS collector (`internal/collect`) extracting `<script src>`, inline scripts, `preload`/`modulepreload`, `<base href>`, JS imports, `importScripts`, service workers, optional `--probe`, SHA-256 deduplication, third-party filtering, and safe `--save-dir` persistence
 - Deterministic output writers (`text`, `json`, `jsonl`, `md`) with default secret redaction and TTY-aware ANSI colors
 - Structured stderr logging (`log/slog`) keeping stdout strictly for results
 
 Planned:
 
-- **HTTP fetcher & asset collector** — rate-limited, scope-gated fetching with proxy support (`--proxy`), response/decompression caps, HTML script collection, inline scripts, lazy-loaded bundler chunks, and optional historical archive discovery
+- **Historical archive & chunk discovery** — lazy-loaded bundler chunks and optional archive URL discovery
 - **Source map recovery** — path-traversal-safe extraction of original source files
 - **AST-based static analysis** — pure-Go JS parsing with depth/time budgets and tolerant fallback extraction
 - **Endpoint & parameter extraction** — API paths, URLs, GraphQL operations, WebSockets, and parameter names

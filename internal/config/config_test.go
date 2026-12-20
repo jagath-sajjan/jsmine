@@ -213,6 +213,15 @@ func TestLoadValidationErrors(t *testing.T) {
 			},
 			wantErr: "quiet and verbose",
 		},
+		{
+			name: "negative depth rejected",
+			opts: LoadOptions{
+				ConfigPaths: []string{filepath.Join(dir, "missing.yaml")},
+				LookupEnv:   func(string) (string, bool) { return "", false },
+				Flags:       Overrides{Depth: intPtr(-1)},
+			},
+			wantErr: "depth",
+		},
 	}
 
 	for _, tc := range tests {

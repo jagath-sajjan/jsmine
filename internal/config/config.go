@@ -24,6 +24,7 @@ const (
 	DefaultRate          = 10.0
 	DefaultTimeout       = 15 * time.Second
 	DefaultRetries       = 2
+	DefaultDepth         = 2
 	DefaultUserAgent     = "jsmine (+https://github.com/jagath-sajjan/jsmine)"
 	DefaultFormat        = "text"
 	DefaultMinConfidence = 0
@@ -31,52 +32,60 @@ const (
 
 // Config holds effective runtime configuration for jsmine.
 type Config struct {
-	Concurrency   int           `yaml:"concurrency"`
-	Rate          float64       `yaml:"rate"`
-	Timeout       time.Duration `yaml:"timeout"`
-	Retries       int           `yaml:"retries"`
-	Headers       []string      `yaml:"headers"`
-	Cookie        string        `yaml:"cookie"`
-	UserAgent     string        `yaml:"user_agent"`
-	Proxy         string        `yaml:"proxy"`
-	Insecure      bool          `yaml:"insecure"`
-	ScopeFile     string        `yaml:"scope_file"`
-	IncludeHosts  []string      `yaml:"include_hosts"`
-	Output        string        `yaml:"output"`
-	Format        string        `yaml:"format"`
-	MinConfidence int           `yaml:"min_confidence"`
-	NoRedact      bool          `yaml:"no_redact"`
-	Quiet         bool          `yaml:"quiet"`
-	Verbose       bool          `yaml:"verbose"`
-	NoColor       bool          `yaml:"no_color"`
-	FailOn        string        `yaml:"fail_on"`
-	Limits        limits.Limits `yaml:"limits"`
+	Concurrency       int           `yaml:"concurrency"`
+	Rate              float64       `yaml:"rate"`
+	Timeout           time.Duration `yaml:"timeout"`
+	Retries           int           `yaml:"retries"`
+	Headers           []string      `yaml:"headers"`
+	Cookie            string        `yaml:"cookie"`
+	UserAgent         string        `yaml:"user_agent"`
+	Proxy             string        `yaml:"proxy"`
+	Insecure          bool          `yaml:"insecure"`
+	Depth             int           `yaml:"depth"`
+	Probe             bool          `yaml:"probe"`
+	IncludeThirdParty bool          `yaml:"include_third_party"`
+	SaveDir           string        `yaml:"save_dir"`
+	ScopeFile         string        `yaml:"scope_file"`
+	IncludeHosts      []string      `yaml:"include_hosts"`
+	Output            string        `yaml:"output"`
+	Format            string        `yaml:"format"`
+	MinConfidence     int           `yaml:"min_confidence"`
+	NoRedact          bool          `yaml:"no_redact"`
+	Quiet             bool          `yaml:"quiet"`
+	Verbose           bool          `yaml:"verbose"`
+	NoColor           bool          `yaml:"no_color"`
+	FailOn            string        `yaml:"fail_on"`
+	Limits            limits.Limits `yaml:"limits"`
 }
 
 // Overrides carries explicit CLI flag values. Only fields whose pointer is
 // non-nil (or slice is non-nil) replace lower-precedence values.
 type Overrides struct {
-	Concurrency   *int
-	Rate          *float64
-	Timeout       *time.Duration
-	Retries       *int
-	Headers       []string
-	HasHeaders    bool
-	Cookie        *string
-	UserAgent     *string
-	Proxy         *string
-	Insecure      *bool
-	ScopeFile     *string
-	IncludeHosts  []string
-	HasInclude    bool
-	Output        *string
-	Format        *string
-	MinConfidence *int
-	NoRedact      *bool
-	Quiet         *bool
-	Verbose       *bool
-	NoColor       *bool
-	FailOn        *string
+	Concurrency       *int
+	Rate              *float64
+	Timeout           *time.Duration
+	Retries           *int
+	Headers           []string
+	HasHeaders        bool
+	Cookie            *string
+	UserAgent         *string
+	Proxy             *string
+	Insecure          *bool
+	Depth             *int
+	Probe             *bool
+	IncludeThirdParty *bool
+	SaveDir           *string
+	ScopeFile         *string
+	IncludeHosts      []string
+	HasInclude        bool
+	Output            *string
+	Format            *string
+	MinConfidence     *int
+	NoRedact          *bool
+	Quiet             *bool
+	Verbose           *bool
+	NoColor           *bool
+	FailOn            *string
 }
 
 // LoadOptions controls where config files and environment variables are read.
@@ -93,26 +102,30 @@ type LoadOptions struct {
 }
 
 type fileConfig struct {
-	Concurrency   *int      `yaml:"concurrency"`
-	Rate          *float64  `yaml:"rate"`
-	Timeout       *duration `yaml:"timeout"`
-	Retries       *int      `yaml:"retries"`
-	Headers       *[]string `yaml:"headers"`
-	Cookie        *string   `yaml:"cookie"`
-	UserAgent     *string   `yaml:"user_agent"`
-	Proxy         *string   `yaml:"proxy"`
-	Insecure      *bool     `yaml:"insecure"`
-	ScopeFile     *string   `yaml:"scope_file"`
-	IncludeHosts  *[]string `yaml:"include_hosts"`
-	Output        *string   `yaml:"output"`
-	Format        *string   `yaml:"format"`
-	MinConfidence *int      `yaml:"min_confidence"`
-	NoRedact      *bool     `yaml:"no_redact"`
-	Quiet         *bool     `yaml:"quiet"`
-	Verbose       *bool     `yaml:"verbose"`
-	NoColor       *bool     `yaml:"no_color"`
-	FailOn        *string   `yaml:"fail_on"`
-	Limits        *struct {
+	Concurrency       *int      `yaml:"concurrency"`
+	Rate              *float64  `yaml:"rate"`
+	Timeout           *duration `yaml:"timeout"`
+	Retries           *int      `yaml:"retries"`
+	Headers           *[]string `yaml:"headers"`
+	Cookie            *string   `yaml:"cookie"`
+	UserAgent         *string   `yaml:"user_agent"`
+	Proxy             *string   `yaml:"proxy"`
+	Insecure          *bool     `yaml:"insecure"`
+	Depth             *int      `yaml:"depth"`
+	Probe             *bool     `yaml:"probe"`
+	IncludeThirdParty *bool     `yaml:"include_third_party"`
+	SaveDir           *string   `yaml:"save_dir"`
+	ScopeFile         *string   `yaml:"scope_file"`
+	IncludeHosts      *[]string `yaml:"include_hosts"`
+	Output            *string   `yaml:"output"`
+	Format            *string   `yaml:"format"`
+	MinConfidence     *int      `yaml:"min_confidence"`
+	NoRedact          *bool     `yaml:"no_redact"`
+	Quiet             *bool     `yaml:"quiet"`
+	Verbose           *bool     `yaml:"verbose"`
+	NoColor           *bool     `yaml:"no_color"`
+	FailOn            *string   `yaml:"fail_on"`
+	Limits            *struct {
 		MaxResponseBytes     *int64    `yaml:"max_response_bytes"`
 		MaxDecompressedBytes *int64    `yaml:"max_decompressed_bytes"`
 		MaxDecompressedRatio *int      `yaml:"max_decompressed_ratio"`
@@ -149,6 +162,7 @@ func Default() Config {
 		Rate:          DefaultRate,
 		Timeout:       DefaultTimeout,
 		Retries:       DefaultRetries,
+		Depth:         DefaultDepth,
 		UserAgent:     DefaultUserAgent,
 		Format:        DefaultFormat,
 		MinConfidence: DefaultMinConfidence,
@@ -247,6 +261,18 @@ func applyFile(cfg *Config, path string) error {
 	}
 	if fc.Insecure != nil {
 		cfg.Insecure = *fc.Insecure
+	}
+	if fc.Depth != nil {
+		cfg.Depth = *fc.Depth
+	}
+	if fc.Probe != nil {
+		cfg.Probe = *fc.Probe
+	}
+	if fc.IncludeThirdParty != nil {
+		cfg.IncludeThirdParty = *fc.IncludeThirdParty
+	}
+	if fc.SaveDir != nil {
+		cfg.SaveDir = *fc.SaveDir
 	}
 	if fc.ScopeFile != nil {
 		cfg.ScopeFile = *fc.ScopeFile
@@ -364,6 +390,30 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		}
 		cfg.Insecure = b
 	}
+	if v, ok := lookup("JSMINE_DEPTH"); ok && v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("invalid JSMINE_DEPTH %q: %w", v, err)
+		}
+		cfg.Depth = n
+	}
+	if v, ok := lookup("JSMINE_PROBE"); ok && v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("invalid JSMINE_PROBE %q: %w", v, err)
+		}
+		cfg.Probe = b
+	}
+	if v, ok := lookup("JSMINE_INCLUDE_THIRD_PARTY"); ok && v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("invalid JSMINE_INCLUDE_THIRD_PARTY %q: %w", v, err)
+		}
+		cfg.IncludeThirdParty = b
+	}
+	if v, ok := lookup("JSMINE_SAVE_DIR"); ok {
+		cfg.SaveDir = v
+	}
 	if v, ok := lookup("JSMINE_SCOPE_FILE"); ok {
 		cfg.ScopeFile = v
 	}
@@ -445,6 +495,18 @@ func applyFlags(cfg *Config, f Overrides) {
 	if f.Insecure != nil {
 		cfg.Insecure = *f.Insecure
 	}
+	if f.Depth != nil {
+		cfg.Depth = *f.Depth
+	}
+	if f.Probe != nil {
+		cfg.Probe = *f.Probe
+	}
+	if f.IncludeThirdParty != nil {
+		cfg.IncludeThirdParty = *f.IncludeThirdParty
+	}
+	if f.SaveDir != nil {
+		cfg.SaveDir = *f.SaveDir
+	}
 	if f.ScopeFile != nil {
 		cfg.ScopeFile = *f.ScopeFile
 	}
@@ -493,6 +555,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Retries < 0 {
 		return fmt.Errorf("retries must be non-negative, got %d", c.Retries)
+	}
+	if c.Depth < 0 {
+		return fmt.Errorf("depth must be non-negative, got %d", c.Depth)
 	}
 	for _, h := range c.Headers {
 		name, _, ok := strings.Cut(h, ":")
