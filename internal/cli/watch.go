@@ -11,13 +11,16 @@ import (
 	"strings"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/spf13/cobra"
 
 	"github.com/jagath-sajjan/jsmine/internal/config"
 	"github.com/jagath-sajjan/jsmine/internal/diff"
 	"github.com/jagath-sajjan/jsmine/internal/notify"
+	"github.com/jagath-sajjan/jsmine/internal/output"
 	"github.com/jagath-sajjan/jsmine/internal/scope"
 	"github.com/jagath-sajjan/jsmine/internal/store"
+	"github.com/jagath-sajjan/jsmine/internal/tui"
 )
 
 const (
@@ -139,6 +142,8 @@ func newWatchCommand(opts Options) *cobra.Command {
 		telegramToken string
 		telegramChat  string
 		maxRuns       int
+		tuiMode       bool
+		noColor       bool
 		quiet         bool
 		verbose       bool
 	)
@@ -216,146 +221,30 @@ func newWatchCommand(opts Options) *cobra.Command {
 				Logger:         logger,
 			})
 
-			state := loadWatchState(st.RootDir())
-			ctx := c.Context()
-			runCount := 0
-
-			for {
-				if ctx.Err() != nil {
-					logger.Info("watch shutting down gracefully")
+			var tuiSend func(tea.Msg)
+			if tuiMode && output.IsTerminal(opts.Stdin) && output.IsTerminal(opts.Stdout) {
+				err := tui.Run(c.Context(), opts.Stdin, opts.Stdout, tui.Options{
+					Mode:      "WATCH",
+					Target:    strings.Join(args, ", "),
+					NoRedact:  cfg.NoRedact,
+					NoColor:   cfg.NoColor || noColor,
+					LookupEnv: opts.LookupEnv,
+				}, func(ctx context.Context, send func(tea.Msg)) {
+					tuiSend = send
+					runWatchLoop(ctx, args, cfg, gate, st, notifier, notifyFilter, interval, jitter, quietFirst, maxRuns, opts, logger, tuiSend)
+					send(tui.ScanDoneMsg{})
+				})
+				if !errors.Is(err, tui.ErrNotTTY) {
+					if err != nil {
+						return runtimeErr(err)
+					}
 					return nil
 				}
-
-				for _, target := range args {
-					if ctx.Err() != nil {
-						logger.Info("watch shutting down gracefully")
-						return nil
-					}
-					ok, reason := gate.Allowed(target)
-					if !ok {
-						logger.Warn("watch target skipped (out of scope)", "target", target, "reason", reason)
-						continue
-					}
-
-					ts := state.Targets[target]
-					if !ts.NextDue.IsZero() && time.Now().Before(ts.NextDue) && runCount == 0 {
-						wait := time.Until(ts.NextDue)
-						if wait > interval {
-							wait = interval
-						}
-						logger.Info("respecting persisted watch schedule", "target", target, "wait", wait.Round(time.Second))
-						if !sleepCtx(ctx, wait) {
-							return nil
-						}
-					}
-
-					prevSnap, _ := st.Latest(target)
-					findings, scanErr := opts.Scanner.Scan(ctx, ScanRequest{
-						Targets: []string{target},
-						Config:  cfg,
-						Scope:   gate,
-						Logger:  logger,
-					})
-					if scanErr != nil {
-						ts.ConsecutiveErrors++
-						ts.LastRun = time.Now().UTC()
-						delay := backoffDuration(interval, ts.ConsecutiveErrors, jitter)
-						ts.NextDue = time.Now().UTC().Add(delay)
-						state.Targets[target] = ts
-						_ = saveWatchState(st.RootDir(), state)
-						logger.Warn("watch scan failed; backing off", "target", target, "errors", ts.ConsecutiveErrors, "next_delay", delay.Round(time.Second), "err", scanErr)
-						continue
-					}
-
-					newSnap, snapErr := st.Latest(target)
-					if snapErr != nil || newSnap == nil {
-						// If a custom Scanner was injected in tests without persisting, save it here.
-						_, saved, saveErr := buildAndSaveSnapshot(cfg, target, nil, nil, findings, opts.BuildInfo.Version)
-						if saveErr == nil {
-							newSnap = &saved
-						}
-					} else if prevSnap != nil && newSnap.ID == prevSnap.ID {
-						_, saved, saveErr := buildAndSaveSnapshot(cfg, target, nil, nil, findings, opts.BuildInfo.Version)
-						if saveErr == nil {
-							newSnap = &saved
-						}
-					}
-
-					ts.ConsecutiveErrors = 0
-					ts.LastRun = time.Now().UTC()
-					ts.NextDue = time.Now().UTC().Add(jitteredDuration(interval, jitter))
-					if newSnap != nil {
-						ts.LastSnapshotID = newSnap.ID
-					}
-					state.Targets[target] = ts
-					if err := saveWatchState(st.RootDir(), state); err != nil {
-						logger.Warn("failed to persist watch state", "err", err)
-					}
-
-					if prevSnap == nil {
-						if quietFirst {
-							logger.Info("baseline snapshot saved (quiet-first-run)", "target", target)
-						} else if notifier.Enabled() && newSnap != nil {
-							msg := notify.Message{
-								Target:   target,
-								ToID:     newSnap.ID,
-								Baseline: true,
-								Summary:  fmt.Sprintf("%d endpoints, %d secrets", len(newSnap.Endpoints), len(newSnap.Secrets)),
-							}
-							if err := notifier.Send(ctx, msg); err != nil {
-								logger.Warn("baseline notification failed", "target", target, "err", err)
-							}
-						}
-						continue
-					}
-
-					if newSnap == nil {
-						continue
-					}
-					diffRes := diff.Compare(*prevSnap, *newSnap)
-					matched := notifyFilter.Match(diffRes.Changes)
-					if len(matched) == 0 {
-						logger.Info("watch scan complete (no matching changes)", "target", target)
-						continue
-					}
-
-					if err := diff.Write(opts.Stdout, diff.Result{
-						Target:   target,
-						FromID:   prevSnap.ID,
-						ToID:     newSnap.ID,
-						FromTime: diffRes.FromTime,
-						ToTime:   diffRes.ToTime,
-						Changes:  matched,
-					}, diff.WriteOptions{Format: "text"}); err != nil {
-						logger.Warn("failed to write watch diff output", "err", err)
-					}
-
-					if notifier.Enabled() {
-						msg := notify.Message{
-							Target:  target,
-							FromID:  prevSnap.ID,
-							ToID:    newSnap.ID,
-							Summary: fmt.Sprintf("diff %s -> %s", prevSnap.ID, newSnap.ID),
-							Changes: matched,
-						}
-						if err := notifier.Send(ctx, msg); err != nil {
-							logger.Warn("notification delivery failed", "target", target, "err", err)
-						}
-					}
-				}
-
-				runCount++
-				if maxRuns > 0 && runCount >= maxRuns {
-					return nil
-				}
-
-				wait := jitteredDuration(interval, jitter)
-				logger.Debug("watch sleeping until next cycle", "delay", wait.Round(time.Second))
-				if !sleepCtx(ctx, wait) {
-					logger.Info("watch shutting down gracefully")
-					return nil
-				}
+			} else if tuiMode {
+				logger.Debug("--tui requested on non-TTY; falling back to standard output")
 			}
+
+			return runWatchLoop(c.Context(), args, cfg, gate, st, notifier, notifyFilter, interval, jitter, quietFirst, maxRuns, opts, logger, nil)
 		},
 	}
 
@@ -379,11 +268,186 @@ func newWatchCommand(opts Options) *cobra.Command {
 	f.StringVar(&telegramToken, "telegram-token", "", "Telegram bot token (or JSMINE_TELEGRAM_TOKEN)")
 	f.StringVar(&telegramChat, "telegram-chat-id", "", "Telegram chat ID (or JSMINE_TELEGRAM_CHAT_ID)")
 	f.IntVar(&maxRuns, "max-runs", 0, "Stop after N cycles (0 = run until interrupted)")
+	f.BoolVar(&tuiMode, "tui", false, "Launch interactive terminal UI (degrades to normal output when not a TTY)")
+	f.BoolVar(&noColor, "no-color", false, "Disable ANSI color output")
 	f.BoolVarP(&quiet, "quiet", "q", false, "Suppress info and warning logs on stderr")
 	f.BoolVarP(&verbose, "verbose", "v", false, "Enable debug logging on stderr")
 
 	_ = strings.TrimSpace
 	return cmd
+}
+
+func runWatchLoop(
+	ctx context.Context,
+	args []string,
+	cfg config.Config,
+	gate *scope.Gate,
+	st *store.Store,
+	notifier *notify.Notifier,
+	notifyFilter notify.Filter,
+	interval time.Duration,
+	jitter float64,
+	quietFirst bool,
+	maxRuns int,
+	opts Options,
+	logger interface {
+		Info(string, ...any)
+		Warn(string, ...any)
+		Debug(string, ...any)
+	},
+	send func(tea.Msg),
+) error {
+	state := loadWatchState(st.RootDir())
+	runCount := 0
+
+	for {
+		if ctx.Err() != nil {
+			logger.Info("watch shutting down gracefully")
+			return nil
+		}
+
+		for _, target := range args {
+			if ctx.Err() != nil {
+				logger.Info("watch shutting down gracefully")
+				return nil
+			}
+			ok, reason := gate.Allowed(target)
+			if !ok {
+				logger.Warn("watch target skipped (out of scope)", "target", target, "reason", reason)
+				continue
+			}
+
+			ts := state.Targets[target]
+			if !ts.NextDue.IsZero() && time.Now().Before(ts.NextDue) && runCount == 0 {
+				wait := time.Until(ts.NextDue)
+				if wait > interval {
+					wait = interval
+				}
+				logger.Info("respecting persisted watch schedule", "target", target, "wait", wait.Round(time.Second))
+				if !sleepCtx(ctx, wait) {
+					return nil
+				}
+			}
+
+			if send != nil {
+				send(tui.ProgressMsg(fmt.Sprintf("cycle %d: scanning %s", runCount+1, target)))
+			}
+			prevSnap, _ := st.Latest(target)
+			findings, scanErr := opts.Scanner.Scan(ctx, ScanRequest{
+				Targets: []string{target},
+				Config:  cfg,
+				Scope:   gate,
+				Logger:  NewLogger(opts.Stderr, cfg.Quiet, cfg.Verbose),
+			})
+			if scanErr != nil {
+				ts.ConsecutiveErrors++
+				ts.LastRun = time.Now().UTC()
+				delay := backoffDuration(interval, ts.ConsecutiveErrors, jitter)
+				ts.NextDue = time.Now().UTC().Add(delay)
+				state.Targets[target] = ts
+				_ = saveWatchState(st.RootDir(), state)
+				logger.Warn("watch scan failed; backing off", "target", target, "errors", ts.ConsecutiveErrors, "next_delay", delay.Round(time.Second), "err", scanErr)
+				continue
+			}
+			if send != nil {
+				send(tui.FindingsMsg(findings))
+			}
+
+			newSnap, snapErr := st.Latest(target)
+			if snapErr != nil || newSnap == nil {
+				_, saved, saveErr := buildAndSaveSnapshot(cfg, target, nil, nil, findings, opts.BuildInfo.Version)
+				if saveErr == nil {
+					newSnap = &saved
+				}
+			} else if prevSnap != nil && newSnap.ID == prevSnap.ID {
+				_, saved, saveErr := buildAndSaveSnapshot(cfg, target, nil, nil, findings, opts.BuildInfo.Version)
+				if saveErr == nil {
+					newSnap = &saved
+				}
+			}
+
+			ts.ConsecutiveErrors = 0
+			ts.LastRun = time.Now().UTC()
+			ts.NextDue = time.Now().UTC().Add(jitteredDuration(interval, jitter))
+			if newSnap != nil {
+				ts.LastSnapshotID = newSnap.ID
+			}
+			state.Targets[target] = ts
+			if err := saveWatchState(st.RootDir(), state); err != nil {
+				logger.Warn("failed to persist watch state", "err", err)
+			}
+
+			if prevSnap == nil {
+				if quietFirst {
+					logger.Info("baseline snapshot saved (quiet-first-run)", "target", target)
+				} else if notifier.Enabled() && newSnap != nil {
+					msg := notify.Message{
+						Target:   target,
+						ToID:     newSnap.ID,
+						Baseline: true,
+						Summary:  fmt.Sprintf("%d endpoints, %d secrets", len(newSnap.Endpoints), len(newSnap.Secrets)),
+					}
+					if err := notifier.Send(ctx, msg); err != nil {
+						logger.Warn("baseline notification failed", "target", target, "err", err)
+					}
+				}
+				continue
+			}
+			if newSnap == nil {
+				continue
+			}
+			diffRes := diff.Compare(*prevSnap, *newSnap)
+			matched := notifyFilter.Match(diffRes.Changes)
+			if send != nil {
+				send(tui.DiffMsg(diffRes.Changes))
+			}
+			if len(matched) == 0 {
+				logger.Info("watch scan complete (no matching changes)", "target", target)
+				continue
+			}
+
+			if send == nil {
+				if err := diff.Write(opts.Stdout, diff.Result{
+					Target:   target,
+					FromID:   prevSnap.ID,
+					ToID:     newSnap.ID,
+					FromTime: diffRes.FromTime,
+					ToTime:   diffRes.ToTime,
+					Changes:  matched,
+				}, diff.WriteOptions{Format: "text"}); err != nil {
+					logger.Warn("failed to write watch diff output", "err", err)
+				}
+			}
+
+			if notifier.Enabled() {
+				msg := notify.Message{
+					Target:  target,
+					FromID:  prevSnap.ID,
+					ToID:    newSnap.ID,
+					Summary: fmt.Sprintf("diff %s -> %s", prevSnap.ID, newSnap.ID),
+					Changes: matched,
+				}
+				if err := notifier.Send(ctx, msg); err != nil {
+					logger.Warn("notification delivery failed", "target", target, "err", err)
+				}
+			}
+		}
+
+		runCount++
+		if maxRuns > 0 && runCount >= maxRuns {
+			return nil
+		}
+
+		wait := jitteredDuration(interval, jitter)
+		if send != nil {
+			send(tui.ProgressMsg(fmt.Sprintf("cycle %d complete; next in %s", runCount, wait.Round(time.Second))))
+		}
+		logger.Debug("watch sleeping until next cycle", "delay", wait.Round(time.Second))
+		if !sleepCtx(ctx, wait) {
+			logger.Info("watch shutting down gracefully")
+			return nil
+		}
+	}
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) bool {

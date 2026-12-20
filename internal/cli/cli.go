@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/spf13/cobra"
 
 	"github.com/jagath-sajjan/jsmine/internal/chunks"
@@ -27,6 +28,7 @@ import (
 	"github.com/jagath-sajjan/jsmine/internal/secrets"
 	"github.com/jagath-sajjan/jsmine/internal/sourcemap"
 	"github.com/jagath-sajjan/jsmine/internal/store"
+	"github.com/jagath-sajjan/jsmine/internal/tui"
 	"github.com/jagath-sajjan/jsmine/internal/wayback"
 )
 
@@ -443,6 +445,7 @@ type scanFlags struct {
 	quiet             bool
 	verbose           bool
 	noColor           bool
+	tuiMode           bool
 	failOn            string
 }
 
@@ -500,6 +503,7 @@ func newScanCommand(opts Options) *cobra.Command {
 	f.BoolVarP(&sf.quiet, "quiet", "q", false, "Suppress info and warning logs on stderr")
 	f.BoolVarP(&sf.verbose, "verbose", "v", false, "Enable debug logging on stderr")
 	f.BoolVar(&sf.noColor, "no-color", false, "Disable ANSI color output")
+	f.BoolVar(&sf.tuiMode, "tui", false, "Launch interactive terminal UI (degrades to normal output when not a TTY)")
 	f.StringVar(&sf.failOn, "fail-on", "", "Exit with code 3 if findings meet or exceed severity (info|low|medium|high|critical)")
 
 	return cmd
@@ -535,6 +539,45 @@ func runScan(cmd *cobra.Command, opts Options, sf *scanFlags) error {
 	}
 	allowCount, denyCount := gate.RuleCount()
 	logger.Debug("scope gate initialized", "allow_rules", allowCount, "deny_rules", denyCount)
+
+	if sf.tuiMode && output.IsTerminal(opts.Stdin) && output.IsTerminal(opts.Stdout) {
+		var (
+			scanFindings []output.Finding
+			scanErr      error
+		)
+		err := tui.Run(cmd.Context(), opts.Stdin, opts.Stdout, tui.Options{
+			Mode:      "SCAN",
+			Target:    strings.Join(targets, ", "),
+			NoRedact:  cfg.NoRedact,
+			NoColor:   cfg.NoColor,
+			LookupEnv: opts.LookupEnv,
+		}, func(ctx context.Context, send func(tea.Msg)) {
+			send(tui.ProgressMsg("scanning targets..."))
+			scanFindings, scanErr = opts.Scanner.Scan(ctx, ScanRequest{
+				Targets: targets,
+				Config:  cfg,
+				Scope:   gate,
+				Logger:  logger,
+			})
+			if scanErr != nil {
+				send(tui.ScanDoneMsg{Err: scanErr})
+				return
+			}
+			send(tui.FindingsMsg(applyOutputFilters(scanFindings, cfg)))
+			send(tui.ScanDoneMsg{})
+		})
+		if !errors.Is(err, tui.ErrNotTTY) {
+			if err != nil {
+				return runtimeErr(err)
+			}
+			if scanErr != nil {
+				return runtimeErr(scanErr)
+			}
+			return nil
+		}
+	} else if sf.tuiMode {
+		logger.Debug("--tui requested on non-TTY; falling back to standard output")
+	}
 
 	findings, err := opts.Scanner.Scan(cmd.Context(), ScanRequest{
 		Targets: targets,
@@ -650,6 +693,23 @@ func runScan(cmd *cobra.Command, opts Options, sf *scanFlags) error {
 		}
 	}
 	return nil
+}
+
+func applyOutputFilters(findings []output.Finding, cfg config.Config) []output.Finding {
+	filtered := output.FilterByConfidence(findings, cfg.MinConfidence)
+	if len(cfg.Only) > 0 {
+		types := make([]string, 0, len(cfg.Only))
+		for _, raw := range cfg.Only {
+			if t, ok := output.NormalizeTypeAlias(raw); ok {
+				types = append(types, t)
+			}
+		}
+		filtered = output.FilterByTypes(filtered, types)
+	}
+	if len(cfg.Severities) > 0 {
+		filtered = output.FilterBySeverities(filtered, cfg.Severities)
+	}
+	return filtered
 }
 
 func originOf(raw string) string {

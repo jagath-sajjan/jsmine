@@ -29,10 +29,10 @@ Implemented:
 - Feature flags & DOM sinks (`internal/flags`, `internal/sinks`, `rules/{flags,sinks}.yaml`): declarative AST matchers + RE2 rules detecting client-side role checks, flag SDKs, storage authz smells, gated routes, internal hosts, DOM XSS sinks, `postMessage` handlers missing `.origin`, and intra-function source→sink leads with `lead`/`confirmed` certainty tags
 - Third-party library & advisory intelligence (`internal/deps`): embedded signatures (15 popular libs), curated offline OSV-modeled advisories (`scripts/generate_osv_advisories.go`), and opt-in `--osv-online` lookups flagging `vulnerable-dependency` leads
 - Parameter inventory & exporters (`internal/params`): `--wordlist` (frequency-sorted) and `--export openapi|postman|burp|ffuf|curl` for `jsmine → ffuf` / `jsmine → nuclei` pipelines (see [docs/exports.md](docs/exports.md))
+- Interactive TUI (`internal/tui`): `scan --tui` / `watch --tui` with `bubbletea` + `lipgloss`, tabs, live filter, sorting, vim/arrow nav, clipboard copy, open location, redaction toggle, `--no-color` support, and automatic non-TTY fallback
 - Structured stderr logging (`log/slog`) keeping stdout strictly for results
 
-Planned:
-- **Interactive TUI** — optional terminal viewer
+All planned v0.1–v0.3 core packages are now implemented.
 
 ## Installation
 

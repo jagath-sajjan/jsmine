@@ -81,6 +81,7 @@ jsmine scan -l targets.txt -f md -o report.md
 -q, --quiet                 Suppress info and warning logs on stderr
 -v, --verbose               Enable debug logging on stderr
     --no-color              Disable ANSI color output
+    --tui                   Launch interactive terminal UI (degrades to normal output when not a TTY)
     --fail-on string        Exit 3 when findings >= severity (info|low|medium|high|critical)
 ```
 
