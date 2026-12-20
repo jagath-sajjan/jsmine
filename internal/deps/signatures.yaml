@@ -1,0 +1,74 @@
+signatures:
+  - name: jquery
+    patterns:
+      - '(?i)jQuery\s+(?:JavaScript\s+Library\s+)?v?(\d+\.\d+\.\d+(?:[-+.\w]+)?)'
+      - '(?i)jquery["'']?\s*[:=]\s*["''](\d+\.\d+\.\d+)["'']'
+      - '(?i)\.fn\.jquery\s*=\s*["''](\d+\.\d+\.\d+)["'']'
+
+  - name: lodash
+    patterns:
+      - '(?i)\blodash\s+v?(\d+\.\d+\.\d+)\b'
+      - '(?i)VERSION\s*=\s*["''](\d+\.\d+\.\d+)["''][^\n]{0,120}lodash'
+      - '(?i)lodash[^\n]{0,80}VERSION\s*=\s*["''](\d+\.\d+\.\d+)["'']'
+
+  - name: moment
+    patterns:
+      - '(?i)moment\.js[\s\S]{0,80}version\s*[:=]\s*["'']?(\d+\.\d+\.\d+)'
+      - '(?i)moment\.version\s*=\s*["''](\d+\.\d+\.\d+)["'']'
+
+  - name: angularjs
+    patterns:
+      - '(?i)AngularJS\s+v?(\d+\.\d+\.\d+)'
+      - '(?i)angular\.version\s*=\s*\{[^}]{0,80}full["'']?\s*:\s*["''](\d+\.\d+\.\d+)["'']'
+
+  - name: react
+    patterns:
+      - '(?i)React(?:\s+DOM)?\s+v?(\d+\.\d+\.\d+)'
+      - '(?i)React\.version\s*=\s*["''](\d+\.\d+\.\d+)["'']'
+
+  - name: vue
+    patterns:
+      - '(?i)Vue\.js\s+v?(\d+\.\d+\.\d+)'
+      - '(?i)Vue\.version\s*=\s*["''](\d+\.\d+\.\d+)["'']'
+
+  - name: bootstrap
+    patterns:
+      - '(?i)Bootstrap\s+v?(\d+\.\d+\.\d+)'
+      - '(?i)bootstrap["'']?\s*,\s*version["'']?\s*[:=]\s*["''](\d+\.\d+\.\d+)["'']'
+
+  - name: axios
+    patterns:
+      - '(?i)axios\s+v?(\d+\.\d+\.\d+)'
+      - '(?i)axios\.VERSION\s*=\s*["''](\d+\.\d+\.\d+)["'']'
+
+  - name: handlebars
+    patterns:
+      - '(?i)handlebars\s+v?(\d+\.\d+\.\d+)'
+      - '(?i)Handlebars\.VERSION\s*=\s*["''](\d+\.\d+\.\d+)["'']'
+
+  - name: underscore
+    patterns:
+      - '(?i)Underscore\.js\s+(\d+\.\d+\.\d+)'
+      - '(?i)_\.VERSION\s*=\s*["''](\d+\.\d+\.\d+)["'']'
+
+  - name: dompurify
+    patterns:
+      - '(?i)DOMPurify\s+(\d+\.\d+\.\d+)'
+      - '(?i)DOMPurify\.version\s*=\s*["''](\d+\.\d+\.\d+)["'']'
+
+  - name: marked
+    patterns:
+      - '(?i)marked\s+v?(\d+\.\d+\.\d+)'
+      - '(?i)marked\.version\s*=\s*["''](\d+\.\d+\.\d+)["'']'
+
+  - name: chart.js
+    patterns:
+      - '(?i)Chart\.js\s+v?(\d+\.\d+\.\d+)'
+
+  - name: crypto-js
+    patterns:
+      - '(?i)crypto-js\s+v?(\d+\.\d+\.\d+)'
+
+  - name: socket.io-client
+    patterns:
+      - '(?i)socket\.io(?:-client)?\s+v?(\d+\.\d+\.\d+)'

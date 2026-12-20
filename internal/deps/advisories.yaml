@@ -1,0 +1,121 @@
+data_date: "2026-12-20"
+source: "Curated offline subset modeled on OSV (https://osv.dev) — regenerate with scripts/generate_osv_advisories.go"
+advisories:
+  - id: CVE-2020-11022
+    package: jquery
+    affected: "<3.5.0"
+    fixed: "3.5.0"
+    severity: medium
+    summary: HTML passed to jQuery DOM manipulation methods may execute untrusted code.
+    references:
+      - https://nvd.nist.gov/vuln/detail/CVE-2020-11022
+      - https://github.com/advisories/GHSA-gxr4-xjj5-5px2
+
+  - id: CVE-2019-11358
+    package: jquery
+    affected: "<3.4.0"
+    fixed: "3.4.0"
+    severity: medium
+    summary: Prototype pollution in jQuery.extend(true, {}, ...).
+    references:
+      - https://nvd.nist.gov/vuln/detail/CVE-2019-11358
+
+  - id: CVE-2021-23337
+    package: lodash
+    affected: "<4.17.21"
+    fixed: "4.17.21"
+    severity: high
+    summary: Command injection in lodash _.template via variable option.
+    references:
+      - https://nvd.nist.gov/vuln/detail/CVE-2021-23337
+      - https://github.com/advisories/GHSA-35jh-r3h4-6jhm
+
+  - id: CVE-2019-10744
+    package: lodash
+    affected: "<4.17.12"
+    fixed: "4.17.12"
+    severity: critical
+    summary: Prototype pollution via defaultsDeep.
+    references:
+      - https://nvd.nist.gov/vuln/detail/CVE-2019-10744
+
+  - id: CVE-2022-31129
+    package: moment
+    affected: "<2.29.4"
+    fixed: "2.29.4"
+    severity: high
+    summary: Inefficient regex complexity (ReDoS) in moment string parsing.
+    references:
+      - https://nvd.nist.gov/vuln/detail/CVE-2022-31129
+
+  - id: CVE-2022-25869
+    package: angularjs
+    affected: "<1.9.0"
+    fixed: ""
+    severity: medium
+    summary: AngularJS 1.x reached End of Life and has known XSS/sandbox bypass issues.
+    references:
+      - https://github.com/advisories/GHSA-2qqx-w9hr-q5gx
+
+  - id: CVE-2021-3749
+    package: axios
+    affected: "<0.21.2"
+    fixed: "0.21.2"
+    severity: high
+    summary: Regular expression denial of service (ReDoS) in axios trim helper.
+    references:
+      - https://nvd.nist.gov/vuln/detail/CVE-2021-3749
+
+  - id: CVE-2023-45857
+    package: axios
+    affected: ">=0.8.1 <1.6.0"
+    fixed: "1.6.0"
+    severity: medium
+    summary: Potential exposure of XSRF-TOKEN header to third-party hosts on withCredentials.
+    references:
+      - https://nvd.nist.gov/vuln/detail/CVE-2023-45857
+
+  - id: CVE-2021-23369
+    package: handlebars
+    affected: "<4.7.7"
+    fixed: "4.7.7"
+    severity: critical
+    summary: Remote code execution via crafted templates in older Handlebars releases.
+    references:
+      - https://nvd.nist.gov/vuln/detail/CVE-2021-23369
+
+  - id: CVE-2019-8331
+    package: bootstrap
+    affected: "<4.3.1"
+    fixed: "4.3.1"
+    severity: medium
+    summary: XSS in Bootstrap tooltip/popover data-template attribute.
+    references:
+      - https://nvd.nist.gov/vuln/detail/CVE-2019-8331
+
+  - id: CVE-2021-23358
+    package: underscore
+    affected: "<1.12.1"
+    fixed: "1.12.1"
+    severity: high
+    summary: Arbitrary code execution via _.template variable option.
+    references:
+      - https://nvd.nist.gov/vuln/detail/CVE-2021-23358
+
+  - id: CVE-2022-25887
+    package: dompurify
+    affected: "<2.3.6"
+    fixed: "2.3.6"
+    severity: medium
+    summary: Mutation XSS bypass in older DOMPurify versions.
+    references:
+      - https://github.com/advisories/GHSA-mmx8-85q2-4847
+
+  - id: CVE-2022-21680
+    package: marked
+    affected: "<4.0.10"
+    fixed: "4.0.10"
+    severity: high
+    summary: ReDoS in marked inline block parsing.
+    references:
+      - https://nvd.nist.gov/vuln/detail/CVE-2022-21680

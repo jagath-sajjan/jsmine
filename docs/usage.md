@@ -63,6 +63,7 @@ jsmine scan -l targets.txt -f md -o report.md
     --maps-dir string       Output directory for recovered source maps (default ./jsmine-out/<host>/sources/)
     --wayback               Query Wayback CDX API for historical JS (explicit web.archive.org opt-in)
     --wayback-limit int     Max historical JS snapshots from Wayback (default 50)
+    --osv-online            Query api.osv.dev for fresher dependency advisories (opt-in)
     --rules strings         Additional YAML rules directory or file (repeatable)
     --save-dir string       Save collected JS assets to directory (safe filenames)
     --save                  Save scan snapshot locally for history and diffing

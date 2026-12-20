@@ -36,6 +36,7 @@ typos fail fast.
 | `maps_dir` | `JSMINE_MAPS_DIR` | `""` | Output directory for recovered source map trees (defaults to `./jsmine-out/<host>/sources/`). |
 | `wayback` | `JSMINE_WAYBACK` | `false` | Opt in to querying `web.archive.org` Wayback CDX API for historical JS snapshots. |
 | `wayback_limit` | `JSMINE_WAYBACK_LIMIT` | `50` | Maximum historical JS snapshots fetched when `wayback` is enabled (`>= 1`). |
+| `osv_online` | `JSMINE_OSV_ONLINE` | `false` | Opt in to querying `api.osv.dev` for fresher npm vulnerability advisories. |
 | `rules_dirs` | `JSMINE_RULES_DIRS` | `[]` | Extra YAML rule directories or files (comma-separated in env var). `~/.config/jsmine/rules/` is also loaded if present. |
 | `save_dir` | `JSMINE_SAVE_DIR` | `""` | Directory to write collected JS assets using safe filenames. |
 | `save` | `JSMINE_SAVE` | `false` | Persist a local snapshot after scanning (see [diff.md](diff.md)). |

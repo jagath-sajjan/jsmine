@@ -18,6 +18,7 @@ import (
 	"github.com/jagath-sajjan/jsmine/internal/chunks"
 	"github.com/jagath-sajjan/jsmine/internal/collect"
 	"github.com/jagath-sajjan/jsmine/internal/config"
+	"github.com/jagath-sajjan/jsmine/internal/deps"
 	"github.com/jagath-sajjan/jsmine/internal/fetch"
 	"github.com/jagath-sajjan/jsmine/internal/output"
 	"github.com/jagath-sajjan/jsmine/internal/params"
@@ -258,6 +259,16 @@ func (s collectScanner) Scan(ctx context.Context, req ScanRequest) ([]output.Fin
 			"interrupted", st.Cancelled,
 		)
 		findings = append(findings, more...)
+
+		depFindings, derr := deps.Scan(ctx, collected.Assets, deps.Options{
+			OSVOnline: req.Config.OSVOnline,
+			Logger:    req.Logger,
+		})
+		if derr != nil && ctx.Err() == nil {
+			req.Logger.Warn("dependency scan failed", "err", derr)
+		} else {
+			findings = append(findings, depFindings...)
+		}
 	}
 
 	if req.Config.SaveSnapshot && len(req.Targets) > 0 {
@@ -414,6 +425,7 @@ type scanFlags struct {
 	mapsDir           string
 	wayback           bool
 	waybackLimit      int
+	osvOnline         bool
 	rulesDirs         []string
 	saveDir           string
 	saveSnapshot      bool
@@ -470,6 +482,7 @@ func newScanCommand(opts Options) *cobra.Command {
 	f.StringVar(&sf.mapsDir, "maps-dir", "", "Output directory for recovered source map trees (default ./jsmine-out/<host>/sources/)")
 	f.BoolVar(&sf.wayback, "wayback", false, "Query Wayback CDX API for historical JS (explicit web.archive.org opt-in)")
 	f.IntVar(&sf.waybackLimit, "wayback-limit", config.DefaultWaybackLimit, "Maximum historical JS snapshots to fetch from Wayback")
+	f.BoolVar(&sf.osvOnline, "osv-online", false, "Query api.osv.dev for fresher dependency advisories (opt-in)")
 	f.StringArrayVar(&sf.rulesDirs, "rules", nil, "Additional YAML rules directory or file (repeatable)")
 	f.StringVar(&sf.saveDir, "save-dir", "", "Save collected JS assets to this directory using safe filenames")
 	f.BoolVar(&sf.saveSnapshot, "save", false, "Save scan snapshot locally for history and diffing")
@@ -713,6 +726,10 @@ func buildOverrides(cmd *cobra.Command, sf *scanFlags) config.Overrides {
 	if flags.Changed("wayback-limit") {
 		v := sf.waybackLimit
 		ov.WaybackLimit = &v
+	}
+	if flags.Changed("osv-online") {
+		v := sf.osvOnline
+		ov.OSVOnline = &v
 	}
 	if flags.Changed("rules") {
 		ov.RulesDirs = sf.rulesDirs

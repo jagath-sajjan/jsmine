@@ -50,6 +50,7 @@ type Config struct {
 	MapsDir           string        `yaml:"maps_dir"`
 	Wayback           bool          `yaml:"wayback"`
 	WaybackLimit      int           `yaml:"wayback_limit"`
+	OSVOnline         bool          `yaml:"osv_online"`
 	RulesDirs         []string      `yaml:"rules_dirs"`
 	SaveDir           string        `yaml:"save_dir"`
 	SaveSnapshot      bool          `yaml:"save"`
@@ -95,6 +96,7 @@ type Overrides struct {
 	MapsDir           *string
 	Wayback           *bool
 	WaybackLimit      *int
+	OSVOnline         *bool
 	RulesDirs         []string
 	HasRulesDirs      bool
 	SaveDir           *string
@@ -153,6 +155,7 @@ type fileConfig struct {
 	MapsDir           *string   `yaml:"maps_dir"`
 	Wayback           *bool     `yaml:"wayback"`
 	WaybackLimit      *int      `yaml:"wayback_limit"`
+	OSVOnline         *bool     `yaml:"osv_online"`
 	RulesDirs         *[]string `yaml:"rules_dirs"`
 	SaveDir           *string   `yaml:"save_dir"`
 	SaveSnapshot      *bool     `yaml:"save"`
@@ -334,6 +337,9 @@ func applyFile(cfg *Config, path string) error {
 	}
 	if fc.WaybackLimit != nil {
 		cfg.WaybackLimit = *fc.WaybackLimit
+	}
+	if fc.OSVOnline != nil {
+		cfg.OSVOnline = *fc.OSVOnline
 	}
 	if fc.RulesDirs != nil {
 		cfg.RulesDirs = append([]string(nil), (*fc.RulesDirs)...)
@@ -532,6 +538,13 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		}
 		cfg.WaybackLimit = n
 	}
+	if v, ok := lookup("JSMINE_OSV_ONLINE"); ok && v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("invalid JSMINE_OSV_ONLINE %q: %w", v, err)
+		}
+		cfg.OSVOnline = b
+	}
 	if v, ok := lookup("JSMINE_RULES_DIRS"); ok && strings.TrimSpace(v) != "" {
 		cfg.RulesDirs = splitTrimNonEmpty(v, ",")
 	}
@@ -677,6 +690,9 @@ func applyFlags(cfg *Config, f Overrides) {
 	}
 	if f.WaybackLimit != nil {
 		cfg.WaybackLimit = *f.WaybackLimit
+	}
+	if f.OSVOnline != nil {
+		cfg.OSVOnline = *f.OSVOnline
 	}
 	if f.HasRulesDirs {
 		cfg.RulesDirs = append([]string(nil), f.RulesDirs...)
