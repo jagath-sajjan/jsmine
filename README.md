@@ -1,44 +1,49 @@
 # jsmine
 
-Static JavaScript attack-surface miner for bug bounty hunters and red/purple teams.
+[![CI](https://github.com/jagath-sajjan/jsmine/actions/workflows/ci.yml/badge.svg)](https://github.com/jagath-sajjan/jsmine/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/jagath-sajjan/jsmine?include_prereleases)](https://github.com/jagath-sajjan/jsmine/releases)
+[![Go Version](https://img.shields.io/badge/go-1.22%2B-00ADD8?logo=go)](go.mod)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-> **Authorized testing only.** Only use `jsmine` against targets you own or have explicit written permission to test. `jsmine` performs static analysis only—it never executes fetched JavaScript and never validates discovered secrets against live APIs.
+Single-binary, scope-enforced static JavaScript attack-surface miner for bug bounty hunters and red/purple teams.
 
-## Status
+> **Authorized testing only.** Only scan targets you own or have explicit written permission to test. `jsmine` performs **static analysis only**—it never executes fetched JavaScript and never validates discovered secrets against live provider APIs.
 
-`jsmine` is approaching **v0.1.0 (unreleased)**: the full static pipeline (`collect → sourcemaps → chunks → wayback → single-pass AST parse → endpoints & secrets → merge → output`) is wired with `text`, `json`, `jsonl`, `md`, and `sarif` formats, `--only`/`--severity`/`--min-confidence`/`--fail-on` filters, fuzz targets, benchmarks, and a documented [threat model](docs/threat-model.md).
+## Demo
 
-## Features
+<!-- Record with: vhs demo.tape -->
+![jsmine demo placeholder](docs/assets/demo.gif)
 
-Implemented:
+*(Placeholder: run [`vhs demo.tape`](demo.tape) against a local test target to generate `docs/assets/demo.gif`.)*
 
-- Single static binary (`CGO_ENABLED=0`) with build metadata injection (`jsmine version`)
-- Cobra CLI (`scan`, `version`, `rules list|validate|test`, `completion`) with authorized-testing notice and strict exit codes (`0`, `1`, `2`, `3`)
-- Zero-config YAML configuration (`./jsmine.yaml`, `~/.config/jsmine/config.yaml`) and `JSMINE_*` environment variable precedence
-- Scope gate (`internal/scope`) supporting exact hosts, `*.example.com` wildcards, `!` negations, path prefixes, IDNA/punycode normalization, and adversarial host/IP rejection
-- Central hostile-content safety limits (`internal/limits`)
-- Hardened scope-gated HTTP fetcher (`internal/fetch`) with connection pooling, token-bucket rate limiting, retries (`429`/`Retry-After`), proxy/cookie/header/TLS options, `gzip`/`br`/`deflate` decoding with ratio and byte caps, and redirect scope re-checking
-- Recursive JS collector (`internal/collect`) extracting `<script src>`, inline scripts, `preload`/`modulepreload`, `<base href>`, JS imports, `importScripts`, service workers, optional `--probe`, SHA-256 deduplication, third-party filtering, and safe `--save-dir` persistence
-- Hidden & historical JS discovery (`internal/chunks`, `internal/wayback`): AST-assisted webpack/Vite/Next/Parcel/esbuild chunk reconstruction with fallback, framework fingerprinting (React/Next/Vue/Nuxt/Angular/Svelte), and opt-in Wayback CDX discovery (`--wayback`, `--wayback-limit`)
-- Source map recovery (`internal/sourcemap`) detecting headers, `sourceMappingURL` (including `data:` URIs), and `.map` probes; parsing v3 & indexed maps; path-traversal/symlink-safe tree reconstruction under `--maps-dir`; re-injecting recovered sources (`from_sourcemap`); and emitting exposure + `node_modules`/internal-path/redacted dev-username intel (see [docs/sourcemaps.md](docs/sourcemaps.md))
-- AST-based endpoint & parameter extraction (`internal/jsast`, `internal/endpoints`) with constant folding, fallback tokenizer, `fetch`/`axios`/XHR/jQuery/`sendBeacon`/`WebSocket`/`EventSource`/`ky`/`superagent`/`got`/GraphQL/router extractors, base URL resolution, noise filtering, and global deduplication (see [docs/endpoints.md](docs/endpoints.md))
-- Secret detection & community YAML rules (`internal/rules`, `internal/secrets`, `rules/`): 31 embedded provider/generic rules, custom rules (`--rules`, `~/.config/jsmine/rules/`), RE2-safe validation with `file:line` errors, Shannon entropy & confidence scoring, static JWT inspection (`alg:none`/expiry), AST-concatenated key scanning, SHA-256 dedupe, and default redaction (see [docs/confidence.md](docs/confidence.md) and [docs/writing-rules.md](docs/writing-rules.md))
-- Deterministic output writers (`text` piping `METHOD URL` for endpoints, `json`, `jsonl`, `md`, `sarif`) with default secret redaction and TTY-aware ANSI colors
-- Snapshots & diffing (`internal/store`, `internal/diff`): XDG-aware atomic JSON snapshots (`--save`, `history`, `diff`, `snapshots prune`), SHA-256-only secret storage by default, schema migrations, `first_seen`/`last_seen`, interest ranking, and pipe-friendly new-endpoint output (see [docs/diff.md](docs/diff.md))
-- Continuous monitoring & alerts (`watch`, `internal/notify`, `Dockerfile`): jittered intervals, error backoff, persisted watch state, `--quiet-first-run`, `--notify-on`, and opt-in Discord/Slack/generic/Telegram notifications with redacted URLs (see [docs/watch.md](docs/watch.md))
-- Feature flags & DOM sinks (`internal/flags`, `internal/sinks`, `rules/{flags,sinks}.yaml`): declarative AST matchers + RE2 rules detecting client-side role checks, flag SDKs, storage authz smells, gated routes, internal hosts, DOM XSS sinks, `postMessage` handlers missing `.origin`, and intra-function source→sink leads with `lead`/`confirmed` certainty tags
-- Third-party library & advisory intelligence (`internal/deps`): embedded signatures (15 popular libs), curated offline OSV-modeled advisories (`scripts/generate_osv_advisories.go`), and opt-in `--osv-online` lookups flagging `vulnerable-dependency` leads
-- Parameter inventory & exporters (`internal/params`): `--wordlist` (frequency-sorted) and `--export openapi|postman|burp|ffuf|curl` for `jsmine → ffuf` / `jsmine → nuclei` pipelines (see [docs/exports.md](docs/exports.md))
-- Interactive TUI (`internal/tui`): `scan --tui` / `watch --tui` with `bubbletea` + `lipgloss`, tabs, live filter, sorting, vim/arrow nav, clipboard copy, open location, redaction toggle, `--no-color` support, and automatic non-TTY fallback
-- Structured stderr logging (`log/slog`) keeping stdout strictly for results
+## Install
 
-All planned v0.1–v0.3 core packages are now implemented.
+### `go install`
 
-## Installation
+```sh
+go install github.com/jagath-sajjan/jsmine/cmd/jsmine@latest
+```
 
-Prebuilt binaries and `go install` instructions will be published once the first tagged release is cut.
+### Homebrew (after tap setup)
 
-To build from source during development:
+```sh
+brew install jagath-sajjan/tap/jsmine
+```
+
+*(Tap setup instructions are in [docs/maintainers.md](docs/maintainers.md).)*
+
+### Prebuilt Binary
+
+Download archives, `checksums.txt`, Cosign signature/cert, and SPDX SBOMs from the [GitHub Releases](https://github.com/jagath-sajjan/jsmine/releases) page.
+
+### Docker
+
+```sh
+docker build -t jsmine:local .
+docker run --rm jsmine:local version
+```
+
+### From Source
 
 ```sh
 git clone https://github.com/jagath-sajjan/jsmine.git
@@ -47,22 +52,85 @@ make build
 ./bin/jsmine version
 ```
 
-## Usage
+## Quick Usage Examples
 
 ```sh
-./bin/jsmine --help
-./bin/jsmine version
-./bin/jsmine scan -u https://example.com -f json
-./bin/jsmine completion zsh
+# 1. Pipe-friendly endpoint extraction (bare METHOD URL lines)
+jsmine scan -u https://target.example -f text --only endpoints
+
+# 2. Recover exposed source maps and scan original sources with strict scope
+jsmine scan -u https://target.example --scope-file scope.txt --maps-dir ./sources -f json -o findings.json
+
+# 3. Export OpenAPI 3.0.3, Postman v2.1, or ffuf-ready URLs + parameter wordlist
+jsmine scan -u https://target.example --export openapi --export-file api.json --wordlist params.txt
+
+# 4. Save snapshot & diff newly deployed attack surface (secrets hashed only on disk)
+jsmine scan -u https://target.example --save
+jsmine diff https://target.example --only endpoints
+
+# 5. Interactive TUI (degrades cleanly when stdout is piped)
+jsmine scan -u https://target.example --tui
 ```
 
-Note: `scan` currently runs a stub collector that validates target scope and outputs an empty result set (`[]` for `-f json`). See [docs/usage.md](docs/usage.md) and [docs/configuration.md](docs/configuration.md) for full flag, config, and scope-file details.
+## Features
 
-Planned pipeline usage (once collectors and detectors land):
+| Area | Capability |
+| --- | --- |
+| **Scope & Hardening** | Single outbound scope gate (including redirects), wildcards, `!` negations, path prefixes, IDNA/punycode & IP hardening, `gzip`/`br`/`deflate` ratio caps, body size limits |
+| **Asset Discovery** | HTML `<script>`, inline scripts, `preload`/`modulepreload`, `<base href>`, BFS recursion (`--depth`), opt-in `--probe`, SHA-256 dedupe, third-party filter |
+| **Source Map Recovery** | Header, `sourceMappingURL` (`data:` URIs included), and `.map` probing (`--probe-maps`); v3 & indexed maps; traversal/symlink-safe tree reconstruction; `node_modules`/internal/dev-path intel |
+| **Hidden & Historical JS** | AST-assisted webpack, Vite/Rollup, Next.js, Parcel, esbuild chunk reconstruction; framework fingerprinting; opt-in `--wayback` CDX discovery |
+| **Endpoints & Params** | Pure-Go `goja/parser` AST + fallback tokenizer; constant folding; `fetch`, `axios`, XHR, jQuery, `sendBeacon`, `WebSocket`, `EventSource`, `ky`, `superagent`, `got`, GraphQL, routers |
+| **Secrets & Rules** | 45 embedded YAML rules (31 secret, 6 flag, 8 sink), `--rules` custom dirs, `rules list\|validate\|test`, RE2-safe patterns, entropy/context/placeholder scoring, static JWT inspection, default redaction |
+| **DOM Sinks & Flags** | `innerHTML`, `eval`/`new Function`, `setTimeout(string)`, `dangerouslySetInnerHTML`, `postMessage` missing `.origin`, intra-function source→sink leads, role gates, flag SDKs, storage authz smells |
+| **Deps & Advisories** | 15 embedded library signatures, `package.json`/`node_modules` fingerprinting, offline OSV-modeled advisories (`scripts/generate_osv_advisories.go`), opt-in `--osv-online` |
+| **Diff & Watch** | Atomic JSON snapshots (`--save`, `history`, `diff`, `snapshots prune`), schema migrations, `watch` with jitter/backoff/state, opt-in Discord/Slack/generic/Telegram alerts |
+| **Outputs & TUI** | `text`, `json`, `jsonl`, `md`, `sarif` (2.1.0), `--only`, `--severity`, `--min-confidence`, `--fail-on` exit code `3`, `openapi`/`postman`/`burp`/`ffuf`/`curl` exports, `bubbletea` TUI |
+
+## Pipeline Examples
 
 ```sh
-jsmine scan -u https://target.example | httpx | nuclei
+# jsmine -> httpx -> nuclei
+jsmine scan -u https://target.example --export burp -q | httpx -silent | nuclei -severity medium,high,critical
+
+# jsmine -> ffuf parameter fuzzing
+jsmine scan -u https://target.example --wordlist params.txt -f json -o out.json
+ffuf -u "https://target.example/api/v1/search?FUZZ=1" -w params.txt -mc 200,400,422
+
+# Delta monitoring -> new endpoints only
+jsmine diff https://target.example --only endpoints | awk '{print $2}' | httpx -silent | nuclei
 ```
+
+## Honest Comparison
+
+| Feature | **jsmine** | LinkFinder | JSluice | SecretFinder |
+| --- | --- | --- | --- | --- |
+| Primary language / binary | Go static (`CGO_ENABLED=0`) | Python | Go | Python |
+| Endpoint extraction | AST (`goja/parser`) + fallback | Regex | Tree-sitter AST | Regex |
+| Scope gate (redirects included) | Yes (single gate + IP/IDNA checks) | No | No | No |
+| Source map recovery (traversal-safe) | Yes (v3 + indexed + re-inject) | No | No | No |
+| Secret detection & redaction | 31 rules + entropy + redaction | No | Partial | Regex |
+| Custom YAML rules (`regex` + `ast`) | Yes (`validate` + `test` CLI) | No | No | No |
+| Snapshot diffing & watch mode | Yes + opt-in alerts | No | No | No |
+| DOM sinks, flags, offline advisories | Yes (`lead` vs `confirmed`) | No | Partial | No |
+| OpenAPI / Postman / ffuf / SARIF | Yes | HTML only | JSONL | HTML/text |
+| **Key honest gap** | `goja/parser` falls back on `import.meta`/ES modules; no JS execution/headless browser; no live secret verification (by design) | Lighter footprint for quick single-file regex | Tree-sitter handles newer ES syntax natively | Very small single script |
+
+## Documentation
+
+Browse the full documentation index at [docs/README.md](docs/README.md):
+
+- [Usage & Flags](docs/usage.md)
+- [Configuration & Scope](docs/configuration.md)
+- [Source Map Recovery](docs/sourcemaps.md)
+- [Endpoints & AST](docs/endpoints.md)
+- [Confidence Model](docs/confidence.md)
+- [Writing Rules](docs/writing-rules.md)
+- [Diffing & Snapshots](docs/diff.md)
+- [Watch Mode & Alerts](docs/watch.md)
+- [Exports & Pipelines](docs/exports.md)
+- [Threat Model](docs/threat-model.md)
+- [FAQ](docs/faq.md)
 
 ## Exit Codes
 
@@ -71,28 +139,13 @@ jsmine scan -u https://target.example | httpx | nuclei
 | `0` | Success |
 | `1` | Runtime error |
 | `2` | Usage or configuration error |
-| `3` | Findings present when `--fail-on` is set |
+| `3` | Findings present meeting `--fail-on` threshold (after filters) |
 
-## Limitations
+## Contributing & Security
 
-Static JavaScript analysis inherently produces both false positives (for example, test strings, placeholder tokens, or unreachable dead code) and false negatives (for example, heavily obfuscated bundles or dynamically constructed URLs). Concrete accuracy notes and known limitations will be documented as each detector lands.
-
-## Roadmap
-
-- Phase 0: Repository foundation *(current)*
-- Upcoming phases: core limits & scope gate, HTTP fetcher & collectors, JS AST parser & fallback tokenizer, endpoints/secrets/sinks/params/flags/deps detectors, source map recovery, YAML rules, snapshot store/diff/watch, output formats, and optional TUI.
-
-## Security & Responsible Use
-
-Please review [SECURITY.md](SECURITY.md) before reporting vulnerabilities. Report suspected security issues privately at:
-
-https://github.com/jagath-sajjan/jsmine/security/advisories/new
-
-No telemetry, no phoning home, and no auto-update.
-
-## Contributing
-
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- Contributions welcome! See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/good-first-issues.md](docs/good-first-issues.md), and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- Report security vulnerabilities privately via [GitHub Private Vulnerability Reporting](https://github.com/jagath-sajjan/jsmine/security/advisories/new). See [SECURITY.md](SECURITY.md).
+- No telemetry, no phoning home, no auto-update.
 
 ## License
 
