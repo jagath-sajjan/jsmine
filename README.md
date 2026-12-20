@@ -9,13 +9,6 @@ Single-binary, scope-enforced static JavaScript attack-surface miner for bug bou
 
 > **Authorized testing only.** Only scan targets you own or have explicit written permission to test. `jsmine` performs **static analysis only**—it never executes fetched JavaScript and never validates discovered secrets against live provider APIs.
 
-## Demo
-
-<!-- Record with: vhs demo.tape -->
-![jsmine demo placeholder](docs/assets/demo.gif)
-
-*(Placeholder: run [`vhs demo.tape`](demo.tape) against a local test target to generate `docs/assets/demo.gif`.)*
-
 ## Install
 
 ### `go install`
