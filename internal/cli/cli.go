@@ -18,6 +18,7 @@ import (
 	"github.com/jagath-sajjan/jsmine/internal/fetch"
 	"github.com/jagath-sajjan/jsmine/internal/output"
 	"github.com/jagath-sajjan/jsmine/internal/scope"
+	"github.com/jagath-sajjan/jsmine/internal/sourcemap"
 )
 
 // Process exit codes returned by jsmine.
@@ -101,10 +102,30 @@ func (s collectScanner) Scan(ctx context.Context, req ScanRequest) ([]output.Fin
 	if err != nil {
 		return nil, fmt.Errorf("collect assets: %w", err)
 	}
-	if s.analyzer == nil {
-		return nil, nil
+
+	smRes, err := sourcemap.Recover(ctx, collected.Assets, sourcemap.Options{
+		Fetcher:   client,
+		Scope:     req.Scope,
+		Limits:    req.Config.Limits,
+		ProbeMaps: req.Config.ProbeMaps,
+		MapsDir:   req.Config.MapsDir,
+		NoRedact:  req.Config.NoRedact,
+		Logger:    req.Logger,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("recover source maps: %w", err)
 	}
-	return s.analyzer.Analyze(ctx, collected, req)
+	collected.Assets = append(collected.Assets, smRes.Assets...)
+
+	findings := append([]output.Finding(nil), smRes.Findings...)
+	if s.analyzer != nil {
+		more, err := s.analyzer.Analyze(ctx, collected, req)
+		if err != nil {
+			return nil, fmt.Errorf("analyze assets: %w", err)
+		}
+		findings = append(findings, more...)
+	}
+	return findings, nil
 }
 
 // Options configures CLI execution without relying on package globals.
@@ -229,6 +250,8 @@ type scanFlags struct {
 	depth             int
 	probe             bool
 	includeThirdParty bool
+	probeMaps         bool
+	mapsDir           string
 	saveDir           string
 	outputPath        string
 	format            string
@@ -272,6 +295,8 @@ func newScanCommand(opts Options) *cobra.Command {
 	f.IntVar(&sf.depth, "depth", config.DefaultDepth, "Max recursion depth for JS-to-JS reference discovery")
 	f.BoolVar(&sf.probe, "probe", false, "Probe common JS and manifest paths on target origins")
 	f.BoolVar(&sf.includeThirdParty, "include-third-party", false, "Include known third-party/vendor JS libraries")
+	f.BoolVar(&sf.probeMaps, "probe-maps", config.DefaultProbeMaps, "Probe .map suffix on first-party JS files for exposed source maps")
+	f.StringVar(&sf.mapsDir, "maps-dir", "", "Output directory for recovered source map trees (default ./jsmine-out/<host>/sources/)")
 	f.StringVar(&sf.saveDir, "save-dir", "", "Save collected JS assets to this directory using safe filenames")
 	f.StringVarP(&sf.outputPath, "output", "o", "", "Write results to file instead of stdout")
 	f.StringVarP(&sf.format, "format", "f", config.DefaultFormat, "Output format: text|json|jsonl|md")
@@ -413,6 +438,14 @@ func buildOverrides(cmd *cobra.Command, sf *scanFlags) config.Overrides {
 	if flags.Changed("include-third-party") {
 		v := sf.includeThirdParty
 		ov.IncludeThirdParty = &v
+	}
+	if flags.Changed("probe-maps") {
+		v := sf.probeMaps
+		ov.ProbeMaps = &v
+	}
+	if flags.Changed("maps-dir") {
+		v := sf.mapsDir
+		ov.MapsDir = &v
 	}
 	if flags.Changed("save-dir") {
 		v := sf.saveDir

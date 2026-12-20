@@ -32,6 +32,8 @@ typos fail fast.
 | `depth` | `JSMINE_DEPTH` | `2` | Max recursion depth for JS-to-JS reference discovery (`>= 0`). |
 | `probe` | `JSMINE_PROBE` | `false` | Probe common JS and manifest paths on target origins. |
 | `include_third_party` | `JSMINE_INCLUDE_THIRD_PARTY` | `false` | Include known third-party CDN/vendor JS libraries. |
+| `probe_maps` | `JSMINE_PROBE_MAPS` | `true` | Probe `.map` suffix on first-party JS files for exposed source maps. |
+| `maps_dir` | `JSMINE_MAPS_DIR` | `""` | Output directory for recovered source map trees (defaults to `./jsmine-out/<host>/sources/`). |
 | `save_dir` | `JSMINE_SAVE_DIR` | `""` | Directory to write collected JS assets using safe filenames. |
 | `scope_file` | `JSMINE_SCOPE_FILE` | `""` | Path to a scope rules file. |
 | `include_hosts` | `JSMINE_INCLUDE_HOSTS` | `[]` | Extra hosts/scope rules to allow. Env var is comma-separated. |

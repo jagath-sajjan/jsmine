@@ -263,7 +263,7 @@ func TestScanCollectEndToEndLocalhost(t *testing.T) {
 
 	analyzer := &recordingAnalyzer{}
 	var stdout, stderr bytes.Buffer
-	code := Execute(context.Background(), []string{"scan", "-u", srv.URL, "-f", "json", "--depth", "1", "--rate", "100"}, Options{
+	code := Execute(context.Background(), []string{"scan", "-u", srv.URL, "-f", "json", "--depth", "1", "--rate", "100", "--maps-dir", t.TempDir()}, Options{
 		Stdin:       strings.NewReader(""),
 		Stdout:      &stdout,
 		Stderr:      &stderr,
@@ -282,5 +282,53 @@ func TestScanCollectEndToEndLocalhost(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "collection complete") {
 		t.Errorf("expected collection summary in stderr, got %q", stderr.String())
+	}
+}
+
+func TestScanRecoversSourceMapAndReinjects(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(`<html><head><script src="/bundle.js"></script></head></html>`))
+	})
+	mux.HandleFunc("/bundle.js", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/javascript")
+		_, _ = w.Write([]byte("console.log('min');\n//# sourceMappingURL=bundle.js.map"))
+	})
+	mux.HandleFunc("/bundle.js.map", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"version":3,"sources":["webpack:///src/admin/api.ts"],"sourcesContent":["export const ep = '/api/secret';"]}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	analyzer := &recordingAnalyzer{}
+	var stdout, stderr bytes.Buffer
+	code := Execute(context.Background(), []string{"scan", "-u", srv.URL, "-f", "json", "--rate", "100", "--maps-dir", t.TempDir()}, Options{
+		Stdin:       strings.NewReader(""),
+		Stdout:      &stdout,
+		Stderr:      &stderr,
+		ConfigPaths: []string{filepath.Join(t.TempDir(), "missing.yaml")},
+		LookupEnv:   func(string) (string, bool) { return "", false },
+		Analyzer:    analyzer,
+	})
+	if code != ExitOK {
+		t.Fatalf("Execute failed: code=%d stderr=%q", code, stderr.String())
+	}
+	if analyzer.gotAssets != 2 {
+		t.Errorf("expected bundle.js + recovered api.ts (2 assets), got %d", analyzer.gotAssets)
+	}
+	var findings []output.Finding
+	if err := json.Unmarshal(stdout.Bytes(), &findings); err != nil {
+		t.Fatalf("invalid json: %v (%s)", err, stdout.String())
+	}
+	var sawMap bool
+	for _, f := range findings {
+		if f.RuleID == "sourcemap-exposed" && f.Severity == output.SeverityMedium {
+			sawMap = true
+		}
+	}
+	if !sawMap {
+		t.Errorf("expected sourcemap-exposed medium finding, got %+v", findings)
 	}
 }

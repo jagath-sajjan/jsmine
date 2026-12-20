@@ -24,16 +24,17 @@ const FindingTypeSecret = "secret"
 
 // Finding represents a single attack-surface discovery from static analysis.
 type Finding struct {
-	Type       string `json:"type"`
-	Severity   string `json:"severity"`
-	Confidence int    `json:"confidence"`
-	Value      string `json:"value"`
-	SourceURL  string `json:"source_url"`
-	Line       int    `json:"line,omitempty"`
-	Column     int    `json:"col,omitempty"`
-	Context    string `json:"context,omitempty"`
-	RuleID     string `json:"rule_id,omitempty"`
-	FirstSeen  string `json:"first_seen,omitempty"`
+	Type          string `json:"type"`
+	Severity      string `json:"severity"`
+	Confidence    int    `json:"confidence"`
+	Value         string `json:"value"`
+	SourceURL     string `json:"source_url"`
+	Line          int    `json:"line,omitempty"`
+	Column        int    `json:"col,omitempty"`
+	Context       string `json:"context,omitempty"`
+	RuleID        string `json:"rule_id,omitempty"`
+	FromSourceMap bool   `json:"from_sourcemap,omitempty"`
+	FirstSeen     string `json:"first_seen,omitempty"`
 }
 
 // Options configures finding formatting.

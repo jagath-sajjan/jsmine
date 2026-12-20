@@ -6,7 +6,7 @@ Static JavaScript attack-surface miner for bug bounty hunters and red/purple tea
 
 ## Status
 
-`jsmine` is currently in early development (Phase 2: hardened HTTP fetcher and recursive JS collector). `scan` fetches and collects JS assets through the scope gate, but static detectors (endpoints, secrets, sinks) are not yet wired, so findings output is still empty (`[]` for `-f json`).
+`jsmine` is currently in early development (Phase 3: source map recovery). `scan` collects JS assets, detects/parses/recovers v3 source maps safely, and emits `sourcemap-exposed` plus source-path intel findings. AST-based endpoint/secret/sink detectors land in subsequent phases.
 
 ## Features
 
@@ -19,13 +19,13 @@ Implemented:
 - Central hostile-content safety limits (`internal/limits`)
 - Hardened scope-gated HTTP fetcher (`internal/fetch`) with connection pooling, token-bucket rate limiting, retries (`429`/`Retry-After`), proxy/cookie/header/TLS options, `gzip`/`br`/`deflate` decoding with ratio and byte caps, and redirect scope re-checking
 - Recursive JS collector (`internal/collect`) extracting `<script src>`, inline scripts, `preload`/`modulepreload`, `<base href>`, JS imports, `importScripts`, service workers, optional `--probe`, SHA-256 deduplication, third-party filtering, and safe `--save-dir` persistence
+- Source map recovery (`internal/sourcemap`) detecting headers, `sourceMappingURL` (including `data:` URIs), and `.map` probes; parsing v3 & indexed maps; path-traversal/symlink-safe tree reconstruction under `--maps-dir`; re-injecting recovered sources (`from_sourcemap`); and emitting exposure + `node_modules`/internal-path/redacted dev-username intel (see [docs/sourcemaps.md](docs/sourcemaps.md))
 - Deterministic output writers (`text`, `json`, `jsonl`, `md`) with default secret redaction and TTY-aware ANSI colors
 - Structured stderr logging (`log/slog`) keeping stdout strictly for results
 
 Planned:
 
 - **Historical archive & chunk discovery** — lazy-loaded bundler chunks and optional archive URL discovery
-- **Source map recovery** — path-traversal-safe extraction of original source files
 - **AST-based static analysis** — pure-Go JS parsing with depth/time budgets and tolerant fallback extraction
 - **Endpoint & parameter extraction** — API paths, URLs, GraphQL operations, WebSockets, and parameter names
 - **Secret detection** — RE2-safe patterns, entropy/context scoring, and default redaction (`--no-redact` to disable)

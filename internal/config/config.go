@@ -25,6 +25,7 @@ const (
 	DefaultTimeout       = 15 * time.Second
 	DefaultRetries       = 2
 	DefaultDepth         = 2
+	DefaultProbeMaps     = true
 	DefaultUserAgent     = "jsmine (+https://github.com/jagath-sajjan/jsmine)"
 	DefaultFormat        = "text"
 	DefaultMinConfidence = 0
@@ -44,6 +45,8 @@ type Config struct {
 	Depth             int           `yaml:"depth"`
 	Probe             bool          `yaml:"probe"`
 	IncludeThirdParty bool          `yaml:"include_third_party"`
+	ProbeMaps         bool          `yaml:"probe_maps"`
+	MapsDir           string        `yaml:"maps_dir"`
 	SaveDir           string        `yaml:"save_dir"`
 	ScopeFile         string        `yaml:"scope_file"`
 	IncludeHosts      []string      `yaml:"include_hosts"`
@@ -74,6 +77,8 @@ type Overrides struct {
 	Depth             *int
 	Probe             *bool
 	IncludeThirdParty *bool
+	ProbeMaps         *bool
+	MapsDir           *string
 	SaveDir           *string
 	ScopeFile         *string
 	IncludeHosts      []string
@@ -114,6 +119,8 @@ type fileConfig struct {
 	Depth             *int      `yaml:"depth"`
 	Probe             *bool     `yaml:"probe"`
 	IncludeThirdParty *bool     `yaml:"include_third_party"`
+	ProbeMaps         *bool     `yaml:"probe_maps"`
+	MapsDir           *string   `yaml:"maps_dir"`
 	SaveDir           *string   `yaml:"save_dir"`
 	ScopeFile         *string   `yaml:"scope_file"`
 	IncludeHosts      *[]string `yaml:"include_hosts"`
@@ -163,6 +170,7 @@ func Default() Config {
 		Timeout:       DefaultTimeout,
 		Retries:       DefaultRetries,
 		Depth:         DefaultDepth,
+		ProbeMaps:     DefaultProbeMaps,
 		UserAgent:     DefaultUserAgent,
 		Format:        DefaultFormat,
 		MinConfidence: DefaultMinConfidence,
@@ -270,6 +278,12 @@ func applyFile(cfg *Config, path string) error {
 	}
 	if fc.IncludeThirdParty != nil {
 		cfg.IncludeThirdParty = *fc.IncludeThirdParty
+	}
+	if fc.ProbeMaps != nil {
+		cfg.ProbeMaps = *fc.ProbeMaps
+	}
+	if fc.MapsDir != nil {
+		cfg.MapsDir = *fc.MapsDir
 	}
 	if fc.SaveDir != nil {
 		cfg.SaveDir = *fc.SaveDir
@@ -411,6 +425,16 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		}
 		cfg.IncludeThirdParty = b
 	}
+	if v, ok := lookup("JSMINE_PROBE_MAPS"); ok && v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("invalid JSMINE_PROBE_MAPS %q: %w", v, err)
+		}
+		cfg.ProbeMaps = b
+	}
+	if v, ok := lookup("JSMINE_MAPS_DIR"); ok {
+		cfg.MapsDir = v
+	}
 	if v, ok := lookup("JSMINE_SAVE_DIR"); ok {
 		cfg.SaveDir = v
 	}
@@ -503,6 +527,12 @@ func applyFlags(cfg *Config, f Overrides) {
 	}
 	if f.IncludeThirdParty != nil {
 		cfg.IncludeThirdParty = *f.IncludeThirdParty
+	}
+	if f.ProbeMaps != nil {
+		cfg.ProbeMaps = *f.ProbeMaps
+	}
+	if f.MapsDir != nil {
+		cfg.MapsDir = *f.MapsDir
 	}
 	if f.SaveDir != nil {
 		cfg.SaveDir = *f.SaveDir

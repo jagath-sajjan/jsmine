@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Source map recovery (`internal/sourcemap`) detecting `SourceMap`/`X-SourceMap` headers, `//# sourceMappingURL=` (including `data:` URIs), and `.map` suffix probing (`--probe-maps`, default on for first-party files). Parses v3 and indexed maps (including XSSI prefixes), reconstructs trees safely under `--maps-dir` (default `./jsmine-out/<host>/sources/`) with traversal/symlink protection and caps, feeds recovered sources back into the pipeline (`from_sourcemap`), and emits `sourcemap-exposed` (medium), `sourcemap-dependency`, `sourcemap-internal-path`, and redacted `sourcemap-dev-username` findings.
+- Source map recovery documentation (`docs/sourcemaps.md`).
 - Hardened scope-gated HTTP fetcher (`internal/fetch`) with connection pooling, token-bucket rate limiting, retries with jittered backoff and `Retry-After` handling, proxy/header/cookie/UA/TLS options, streaming `gzip`/`br`/`deflate` decompression with ratio and byte caps, and per-hop redirect scope enforcement.
 - Recursive JS collector (`internal/collect`) supporting HTML `<script src>`, inline scripts, `preload`/`modulepreload`, `<base href>`, JS `import`/`export`/`import()`/`importScripts`/service worker extraction, opt-in `--probe`, SHA-256 deduplication tracking all URLs, third-party filtering (`--include-third-party`), and safe `--save-dir` disk writes.
 - Wired `scan` CLI and config/env flags (`--depth`, `--probe`, `--include-third-party`, `--save-dir`) to the live fetcher/collector with a pluggable `Analyzer` interface.

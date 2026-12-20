@@ -58,10 +58,13 @@ type Asset struct {
 	URLs             []string
 	SourceType       string // external, inline, import, worker, manifest, probe
 	ContentType      string
+	Header           http.Header
 	Content          []byte
 	Depth            int
 	ThirdParty       bool
 	ThirdPartyReason string
+	FromSourceMap    bool
+	SourceMapURL     string
 	SavedPath        string
 }
 
@@ -290,7 +293,7 @@ func (st *collectorState) claimProbeOrigin(origin string) bool {
 	return true
 }
 
-func (st *collectorState) recordAsset(rawURL, sourceType, contentType string, content []byte, depth int) bool {
+func (st *collectorState) recordAsset(rawURL, sourceType, contentType string, header http.Header, content []byte, depth int) bool {
 	sum := sha256.Sum256(content)
 	hash := hex.EncodeToString(sum[:])
 
@@ -304,12 +307,17 @@ func (st *collectorState) recordAsset(rawURL, sourceType, contentType string, co
 		return false
 	}
 	isTP, tpReason := ClassifyThirdParty(rawURL)
+	var hdr http.Header
+	if header != nil {
+		hdr = header.Clone()
+	}
 	st.assetsBySHA[hash] = &Asset{
 		Hash:             hash,
 		URL:              rawURL,
 		URLs:             []string{rawURL},
 		SourceType:       sourceType,
 		ContentType:      contentType,
+		Header:           hdr,
 		Content:          content,
 		Depth:            depth,
 		ThirdParty:       isTP,
@@ -398,7 +406,7 @@ func (c *Collector) processItem(ctx context.Context, st *collectorState, item wo
 		for i, inline := range ext.InlineScripts {
 			inlineBytes := []byte(inline)
 			inlineID := fmt.Sprintf("%s#inline-%d", resp.URL, i+1)
-			st.recordAsset(inlineID, "inline", "application/javascript", inlineBytes, 0)
+			st.recordAsset(inlineID, "inline", "application/javascript", nil, inlineBytes, 0)
 			if c.depth > 0 {
 				for _, ref := range ExtractJSRefs(inlineBytes, ext.BaseURL) {
 					enqueue(workItem{
@@ -417,7 +425,7 @@ func (c *Collector) processItem(ctx context.Context, st *collectorState, item wo
 		return
 	}
 
-	st.recordAsset(resp.URL, item.sourceType, resp.ContentType, resp.Body, item.depth)
+	st.recordAsset(resp.URL, item.sourceType, resp.ContentType, resp.Header, resp.Body, item.depth)
 	c.logger.Debug("collected JS asset", "url", resp.URL, "bytes", len(resp.Body), "depth", item.depth)
 
 	if item.depth < c.depth {

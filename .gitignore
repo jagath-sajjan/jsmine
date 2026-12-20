@@ -27,6 +27,7 @@ go.work.sum
 *.snap
 .jsmine/
 out/
+jsmine-out/
 
 # Editors & IDEs
 .vscode/
