@@ -1,0 +1,47 @@
+name: Rule request
+description: Propose a new YAML detection rule or improve an existing rule
+title: "rule: "
+labels: ["rules"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please use **synthetic or clearly fake examples only** (for example, `AKIAIOSFODNN7EXAMPLE`). Never include real credentials or private target data.
+  - type: input
+    id: rule_name
+    attributes:
+      label: Rule name / detector category
+      placeholder: "e.g., secret: example-service-token"
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Suggested severity
+      options:
+        - info
+        - low
+        - medium
+        - high
+        - critical
+    validations:
+      required: true
+  - type: textarea
+    id: pattern
+    attributes:
+      label: Proposed pattern (RE2-safe)
+      description: Go `regexp` / RE2-compatible pattern (no lookarounds or backreferences).
+    validations:
+      required: true
+  - type: textarea
+    id: samples
+    attributes:
+      label: Synthetic test cases
+      description: Provide at least one positive match and one negative non-match.
+    validations:
+      required: true
+  - type: textarea
+    id: false_positives
+    attributes:
+      label: Known false positives / notes
+      description: Context hints, entropy notes, or common benign lookalikes.

@@ -1,0 +1,46 @@
+name: Bug report
+description: Report a reproducible bug in jsmine (do not report security vulnerabilities here)
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! If this is a **security vulnerability** (for example, path traversal, scope bypass, parser DoS, or secret leakage), do **not** open a public issue. Use [GitHub Private Vulnerability Reporting](https://github.com/jagath-sajjan/jsmine/security/advisories/new) instead.
+
+        Never paste real credentials, private source code, or real third-party target data.
+  - type: input
+    id: version
+    attributes:
+      label: jsmine version
+      description: Output of `jsmine version`
+      placeholder: "jsmine dev (commit: none, built: unknown)"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS and Go version
+      placeholder: "macOS 15 / arm64, go1.22"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Provide the exact command and minimal synthetic fixture needed to reproduce the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include stdout, stderr, and exit code if relevant (redact any sensitive values).
+    validations:
+      required: true
