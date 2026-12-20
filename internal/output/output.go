@@ -58,6 +58,7 @@ type Options struct {
 	Format   string
 	NoRedact bool
 	Color    bool
+	Version  string
 }
 
 // SeverityRank maps a severity name to its numeric rank (higher is more severe).
@@ -103,6 +104,70 @@ func FilterByConfidence(findings []Finding, min int) []Finding {
 	out := make([]Finding, 0, len(findings))
 	for _, f := range findings {
 		if f.Confidence >= min {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// NormalizeTypeAlias maps plural CLI `--only` names to canonical Finding.Type values.
+func NormalizeTypeAlias(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "endpoint", "endpoints":
+		return "endpoint", true
+	case "secret", "secrets":
+		return FindingTypeSecret, true
+	case "sourcemap", "sourcemaps":
+		return "sourcemap", true
+	case "dep", "deps", "dependency", "dependencies":
+		return "dep", true
+	case "framework", "frameworks":
+		return "framework", true
+	case "archived", "archived-js", "wayback":
+		return "archived-js", true
+	case "internal-path", "internal-paths":
+		return "internal-path", true
+	case "dev-path", "dev-paths":
+		return "dev-path", true
+	case "sink", "sinks":
+		return "sink", true
+	case "flag", "flags":
+		return "flag", true
+	default:
+		return "", false
+	}
+}
+
+// FilterByTypes retains only findings whose Type matches one of the allowed types.
+func FilterByTypes(findings []Finding, allowed []string) []Finding {
+	if len(allowed) == 0 {
+		return findings
+	}
+	set := make(map[string]struct{}, len(allowed))
+	for _, t := range allowed {
+		set[strings.ToLower(strings.TrimSpace(t))] = struct{}{}
+	}
+	out := make([]Finding, 0, len(findings))
+	for _, f := range findings {
+		if _, ok := set[strings.ToLower(f.Type)]; ok {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// FilterBySeverities retains only findings whose Severity is in allowed.
+func FilterBySeverities(findings []Finding, allowed []string) []Finding {
+	if len(allowed) == 0 {
+		return findings
+	}
+	set := make(map[string]struct{}, len(allowed))
+	for _, s := range allowed {
+		set[strings.ToLower(strings.TrimSpace(s))] = struct{}{}
+	}
+	out := make([]Finding, 0, len(findings))
+	for _, f := range findings {
+		if _, ok := set[strings.ToLower(f.Severity)]; ok {
 			out = append(out, f)
 		}
 	}
@@ -187,6 +252,8 @@ func Write(w io.Writer, findings []Finding, opts Options) error {
 		return writeJSONL(w, prepared)
 	case "md":
 		return writeMarkdown(w, prepared)
+	case "sarif":
+		return writeSARIF(w, prepared, opts.Version)
 	default:
 		return fmt.Errorf("unsupported output format %q", opts.Format)
 	}
@@ -254,24 +321,215 @@ func writeMarkdown(w io.Writer, findings []Finding) error {
 		}
 		return nil
 	}
-	header := "| Severity | Type | Confidence | Rule | Value | Location |\n" +
-		"| --- | --- | ---: | --- | --- | --- |\n"
-	if _, err := io.WriteString(w, header); err != nil {
-		return fmt.Errorf("write markdown header: %w", err)
-	}
+
+	// Summary counts by severity.
+	counts := make(map[string]int)
 	for _, f := range findings {
-		loc := formatLocation(f.SourceURL, f.Line, f.Column)
-		row := fmt.Sprintf("| %s | %s | %d | %s | `%s` | %s |\n",
-			escapeMD(strings.ToUpper(f.Severity)),
-			escapeMD(f.Type),
-			f.Confidence,
-			escapeMD(f.RuleID),
-			escapeMD(f.Value),
-			escapeMD(loc),
-		)
-		if _, err := io.WriteString(w, row); err != nil {
-			return fmt.Errorf("write markdown row: %w", err)
+		counts[f.Severity]++
+	}
+	var b strings.Builder
+	b.WriteString("# jsmine Scan Report\n\n")
+	b.WriteString("## Summary\n\n")
+	b.WriteString("| Severity | Count |\n| --- | ---: |\n")
+	order := []string{SeverityCritical, SeverityHigh, SeverityMedium, SeverityLow, SeverityInfo}
+	for _, sev := range order {
+		fmt.Fprintf(&b, "| %s | %d |\n", strings.ToUpper(sev), counts[sev])
+	}
+	fmt.Fprintf(&b, "| **Total** | **%d** |\n\n", len(findings))
+
+	// Group findings by severity descending.
+	grouped := make(map[string][]Finding)
+	for _, f := range findings {
+		grouped[f.Severity] = append(grouped[f.Severity], f)
+	}
+	for _, sev := range order {
+		list := grouped[sev]
+		if len(list) == 0 {
+			continue
 		}
+		fmt.Fprintf(&b, "## %s (%d)\n\n", strings.ToUpper(sev), len(list))
+		b.WriteString("| Type | Rule | Confidence | Value | Location | Context |\n")
+		b.WriteString("| --- | --- | ---: | --- | --- | --- |\n")
+		for _, f := range list {
+			loc := formatLocation(f.SourceURL, f.Line, f.Column)
+			ctx := f.Context
+			if len(ctx) > 120 {
+				ctx = ctx[:120] + "..."
+			}
+			val := f.Value
+			if f.Method != "" && strings.EqualFold(f.Type, "endpoint") {
+				val = f.Method + " " + val
+			}
+			fmt.Fprintf(&b, "| %s | %s | %d | `%s` | %s | %s |\n",
+				escapeMD(f.Type),
+				escapeMD(f.RuleID),
+				f.Confidence,
+				escapeMD(val),
+				escapeMD(loc),
+				escapeMD(ctx),
+			)
+		}
+		b.WriteString("\n")
+	}
+
+	if _, err := io.WriteString(w, b.String()); err != nil {
+		return fmt.Errorf("write markdown output: %w", err)
+	}
+	return nil
+}
+
+// SARIF 2.1.0 minimal schema structures for GitHub code scanning and CI.
+type sarifLog struct {
+	Version string     `json:"version"`
+	Schema  string     `json:"$schema"`
+	Runs    []sarifRun `json:"runs"`
+}
+
+type sarifRun struct {
+	Tool    sarifTool     `json:"tool"`
+	Results []sarifResult `json:"results"`
+}
+
+type sarifTool struct {
+	Driver sarifDriver `json:"driver"`
+}
+
+type sarifDriver struct {
+	Name           string      `json:"name"`
+	InformationURI string      `json:"informationUri"`
+	Version        string      `json:"version,omitempty"`
+	Rules          []sarifRule `json:"rules,omitempty"`
+}
+
+type sarifRule struct {
+	ID               string           `json:"id"`
+	ShortDescription sarifMessage     `json:"shortDescription"`
+	DefaultConfig    sarifDefaultConf `json:"defaultConfiguration"`
+}
+
+type sarifDefaultConf struct {
+	Level string `json:"level"`
+}
+
+type sarifResult struct {
+	RuleID     string          `json:"ruleId"`
+	Level      string          `json:"level"`
+	Message    sarifMessage    `json:"message"`
+	Locations  []sarifLocation `json:"locations,omitempty"`
+	Properties map[string]any  `json:"properties,omitempty"`
+}
+
+type sarifMessage struct {
+	Text string `json:"text"`
+}
+
+type sarifLocation struct {
+	PhysicalLocation sarifPhysicalLocation `json:"physicalLocation"`
+}
+
+type sarifPhysicalLocation struct {
+	ArtifactLocation sarifArtifactLocation `json:"artifactLocation"`
+	Region           *sarifRegion          `json:"region,omitempty"`
+}
+
+type sarifArtifactLocation struct {
+	URI string `json:"uri"`
+}
+
+type sarifRegion struct {
+	StartLine   int `json:"startLine,omitempty"`
+	StartColumn int `json:"startColumn,omitempty"`
+}
+
+func sarifLevel(severity string) string {
+	switch severity {
+	case SeverityCritical, SeverityHigh:
+		return "error"
+	case SeverityMedium:
+		return "warning"
+	default:
+		return "note"
+	}
+}
+
+func writeSARIF(w io.Writer, findings []Finding, version string) error {
+	ruleSeen := make(map[string]struct{})
+	var rules []sarifRule
+	results := make([]sarifResult, 0, len(findings))
+
+	for _, f := range findings {
+		ruleID := f.RuleID
+		if ruleID == "" {
+			ruleID = "jsmine-" + f.Type
+		}
+		if _, ok := ruleSeen[ruleID]; !ok {
+			ruleSeen[ruleID] = struct{}{}
+			rules = append(rules, sarifRule{
+				ID:               ruleID,
+				ShortDescription: sarifMessage{Text: ruleID},
+				DefaultConfig:    sarifDefaultConf{Level: sarifLevel(f.Severity)},
+			})
+		}
+		msg := fmt.Sprintf("[%s] %s", f.Type, f.Value)
+		if f.Method != "" && strings.EqualFold(f.Type, "endpoint") {
+			msg = fmt.Sprintf("[endpoint] %s %s", f.Method, f.Value)
+		}
+		props := map[string]any{
+			"type":       f.Type,
+			"severity":   f.Severity,
+			"confidence": f.Confidence,
+		}
+		if f.Context != "" {
+			props["context"] = f.Context
+		}
+		if f.FromSourceMap {
+			props["from_sourcemap"] = true
+		}
+		if f.ArchivedAt != "" {
+			props["archived_at"] = f.ArchivedAt
+		}
+		var locs []sarifLocation
+		if f.SourceURL != "" {
+			pl := sarifPhysicalLocation{
+				ArtifactLocation: sarifArtifactLocation{URI: f.SourceURL},
+			}
+			if f.Line > 0 {
+				pl.Region = &sarifRegion{StartLine: f.Line, StartColumn: max(f.Column, 1)}
+			}
+			locs = append(locs, sarifLocation{PhysicalLocation: pl})
+		}
+		results = append(results, sarifResult{
+			RuleID:     ruleID,
+			Level:      sarifLevel(f.Severity),
+			Message:    sarifMessage{Text: msg},
+			Locations:  locs,
+			Properties: props,
+		})
+	}
+
+	logDoc := sarifLog{
+		Version: "2.1.0",
+		Schema:  "https://json.schemastore.org/sarif-2.1.0.json",
+		Runs: []sarifRun{
+			{
+				Tool: sarifTool{
+					Driver: sarifDriver{
+						Name:           "jsmine",
+						InformationURI: "https://github.com/jagath-sajjan/jsmine",
+						Version:        version,
+						Rules:          rules,
+					},
+				},
+				Results: results,
+			},
+		},
+	}
+
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(logDoc); err != nil {
+		return fmt.Errorf("write sarif output: %w", err)
 	}
 	return nil
 }

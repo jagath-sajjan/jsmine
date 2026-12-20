@@ -215,3 +215,66 @@ func TestWriteTextEndpointPipeFormat(t *testing.T) {
 		t.Fatalf("got %q, want %q", buf.String(), "POST /api/v1/login\n")
 	}
 }
+
+func TestWriteSARIFAndRichMarkdownAndFilters(t *testing.T) {
+	sample := []Finding{
+		{
+			Type:       FindingTypeSecret,
+			Severity:   SeverityHigh,
+			Confidence: 92,
+			Value:      "AKIAIOSFODNN7EXAMPLE",
+			SourceURL:  "https://example.com/app.js",
+			Line:       4,
+			Column:     10,
+			Context:    `const k = "AKIAIOSFODNN7EXAMPLE";`,
+			RuleID:     "aws-access-key-id",
+		},
+		{
+			Type:       "endpoint",
+			Method:     "GET",
+			Severity:   SeverityInfo,
+			Confidence: 88,
+			Value:      "/api/v1/me",
+			SourceURL:  "https://example.com/app.js",
+			Line:       8,
+			RuleID:     "endpoint-fetch",
+		},
+	}
+
+	var sarifBuf bytes.Buffer
+	if err := Write(&sarifBuf, sample, Options{Format: "sarif", Version: "0.1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	sarifStr := sarifBuf.String()
+	if strings.Contains(sarifStr, "AKIAIOSFODNN7EXAMPLE") {
+		t.Fatalf("secret leaked in SARIF output: %s", sarifStr)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(sarifBuf.Bytes(), &doc); err != nil {
+		t.Fatalf("invalid SARIF JSON: %v", err)
+	}
+	if doc["version"] != "2.1.0" {
+		t.Errorf("SARIF version = %v, want 2.1.0", doc["version"])
+	}
+
+	var mdBuf bytes.Buffer
+	if err := Write(&mdBuf, sample, Options{Format: "md"}); err != nil {
+		t.Fatal(err)
+	}
+	md := mdBuf.String()
+	if !strings.Contains(md, "## Summary") || !strings.Contains(md, "## HIGH (1)") || !strings.Contains(md, "## INFO (1)") {
+		t.Errorf("markdown missing summary/severity sections:\n%s", md)
+	}
+	if strings.Contains(md, "AKIAIOSFODNN7EXAMPLE") {
+		t.Fatalf("secret leaked in markdown output:\n%s", md)
+	}
+
+	onlyEps := FilterByTypes(sample, []string{"endpoint"})
+	if len(onlyEps) != 1 || onlyEps[0].Type != "endpoint" {
+		t.Fatalf("FilterByTypes unexpected: %+v", onlyEps)
+	}
+	onlyHigh := FilterBySeverities(sample, []string{"high"})
+	if len(onlyHigh) != 1 || onlyHigh[0].Severity != SeverityHigh {
+		t.Fatalf("FilterBySeverities unexpected: %+v", onlyHigh)
+	}
+}

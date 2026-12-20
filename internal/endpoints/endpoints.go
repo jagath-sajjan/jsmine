@@ -108,15 +108,39 @@ func Extract(ctx context.Context, assets []collect.Asset, opts Options) (*Result
 			raw = append(raw, extractFromTokens(parsed, asset, lim.MaxSnippetBytes)...)
 			continue
 		}
-		raw = append(raw, extractFromAST(parsed, asset, lim)...)
+		resolver := jsast.NewResolver(parsed.Program, lim.MaxASTDepth)
+		raw = append(raw, extractFromASTWithResolver(parsed, resolver, asset, lim)...)
 	}
 
 	res.Endpoints = dedupeEndpoints(raw)
 	return res, nil
 }
 
-func extractFromAST(parsed *jsast.ParseResult, asset collect.Asset, lim limits.Limits) []Endpoint {
-	resolver := jsast.NewResolver(parsed.Program, lim.MaxASTDepth)
+// ExtractParsed extracts endpoints from a pre-parsed asset and resolver so
+// callers scanning multiple detectors parse each file only once.
+func ExtractParsed(asset collect.Asset, parsed *jsast.ParseResult, resolver *jsast.Resolver, lim limits.Limits) []Endpoint {
+	if parsed == nil || len(asset.Content) == 0 {
+		return nil
+	}
+	if lim == (limits.Limits{}) {
+		lim = limits.Default()
+	}
+	if parsed.Fallback || parsed.Program == nil {
+		return extractFromTokens(parsed, asset, lim.MaxSnippetBytes)
+	}
+	if resolver == nil {
+		resolver = jsast.NewResolver(parsed.Program, lim.MaxASTDepth)
+	}
+	return extractFromASTWithResolver(parsed, resolver, asset, lim)
+}
+
+// Dedupe merges raw endpoints globally by (method, url), combining locations,
+// params, and headers while preserving highest confidence and AST attribution.
+func Dedupe(raw []Endpoint) []Endpoint {
+	return dedupeEndpoints(raw)
+}
+
+func extractFromASTWithResolver(parsed *jsast.ParseResult, resolver *jsast.Resolver, asset collect.Asset, lim limits.Limits) []Endpoint {
 	baseURL := detectBaseURL(parsed.Program, resolver, lim.MaxASTDepth)
 
 	var out []Endpoint

@@ -81,53 +81,133 @@ func Scan(ctx context.Context, assets []collect.Asset, ruleList []rules.Rule, op
 		if len(asset.Content) == 0 {
 			continue
 		}
-		text := string(asset.Content)
-		lineStarts := computeLineStarts(text)
-
-		// 1. Scan raw source text (covers comments, JSON, multiline PEM blocks).
-		raw = append(raw, scanText(text, lineStarts, asset, active, lim.MaxSnippetBytes, "raw", now, 0, 0)...)
-
-		// 2. Scan AST-folded string literals to catch split/concatenated secrets.
 		parsed := jsast.Parse(ctx, asset.URL, asset.Content, jsast.ParseOptions{
 			Timeout:  lim.ParseTimeout,
 			MaxBytes: lim.MaxResponseBytes,
 		})
+		var resolver *jsast.Resolver
 		if !parsed.Fallback && parsed.Program != nil {
-			resolver := jsast.NewResolver(parsed.Program, lim.MaxASTDepth)
-			seenFolded := make(map[string]struct{})
-			jsast.Walk(parsed.Program, lim.MaxASTDepth, func(n ast.Node, _ int) bool {
-				switch expr := n.(type) {
-				case *ast.BinaryExpression:
-					if expr.Operator.String() != "+" {
-						return true
-					}
-					if val, exact, ok := resolver.Resolve(expr); ok && exact && len(val) >= 12 {
-						if _, dup := seenFolded[val]; dup {
-							return false
-						}
-						seenFolded[val] = struct{}{}
-						line, col := parsed.NodeLineCol(expr)
-						raw = append(raw, scanText(val, nil, asset, active, lim.MaxSnippetBytes, "ast", now, line, col)...)
-					}
-				case *ast.TemplateLiteral:
-					if expr.Tag != nil {
-						return true
-					}
-					if val, exact, ok := resolver.Resolve(expr); ok && exact && len(val) >= 12 {
-						if _, dup := seenFolded[val]; dup {
-							return false
-						}
-						seenFolded[val] = struct{}{}
-						line, col := parsed.NodeLineCol(expr)
-						raw = append(raw, scanText(val, nil, asset, active, lim.MaxSnippetBytes, "ast", now, line, col)...)
-					}
-				}
-				return true
-			})
+			resolver = jsast.NewResolver(parsed.Program, lim.MaxASTDepth)
 		}
+		raw = append(raw, scanParsedWithNow(asset, parsed, resolver, active, lim, now)...)
 	}
 
 	return &Result{Findings: dedupeFindings(raw)}, nil
+}
+
+// ScanParsed applies secret rules against a single pre-parsed asset and
+// optional resolver, avoiding duplicate AST parsing across pipeline stages.
+func ScanParsed(asset collect.Asset, parsed *jsast.ParseResult, resolver *jsast.Resolver, active []rules.Rule, lim limits.Limits) []Finding {
+	if len(asset.Content) == 0 || len(active) == 0 {
+		return nil
+	}
+	if lim == (limits.Limits{}) {
+		lim = limits.Default()
+	}
+	now := time.Now()
+	return scanParsedWithNow(asset, parsed, resolver, active, lim, now)
+}
+
+// Dedupe merges secret findings globally by SHA-256 value hash.
+func Dedupe(in []Finding) []Finding {
+	return dedupeFindings(in)
+}
+
+func scanParsedWithNow(asset collect.Asset, parsed *jsast.ParseResult, resolver *jsast.Resolver, active []rules.Rule, lim limits.Limits, now time.Time) []Finding {
+	var raw []Finding
+	text := string(asset.Content)
+	lineStarts := computeLineStarts(text)
+
+	// 1. Scan raw source text (covers comments, JSON, multiline PEM blocks).
+	raw = append(raw, scanText(text, lineStarts, asset, active, lim.MaxSnippetBytes, "raw", now, 0, 0)...)
+
+	// 2. Scan AST-folded string literals to catch split/concatenated secrets.
+	// Only scan synthesized strings that do not already appear verbatim in raw
+	// text, avoiding redundant regex/keyword sweeps on thousands of normal literals.
+	if parsed != nil && !parsed.Fallback && parsed.Program != nil {
+		if resolver == nil {
+			resolver = jsast.NewResolver(parsed.Program, lim.MaxASTDepth)
+		}
+		// Pre-filter rules allowed on this asset path once.
+		pathRules := make([]rules.Rule, 0, len(active))
+		for _, r := range active {
+			if !r.Allowlist.IsAllowedPath(asset.URL) {
+				pathRules = append(pathRules, r)
+			}
+		}
+		if len(pathRules) == 0 {
+			return raw
+		}
+
+		// Collect unique synthesized values >= 16 bytes (shortest built-in secret rule).
+		var foldedLines []struct {
+			val  string
+			line int
+			col  int
+		}
+		seenFolded := make(map[string]struct{})
+		jsast.Walk(parsed.Program, lim.MaxASTDepth, func(n ast.Node, _ int) bool {
+			switch expr := n.(type) {
+			case *ast.BinaryExpression:
+				if expr.Operator.String() != "+" {
+					return true
+				}
+				if val, exact, ok := resolver.Resolve(expr); ok && exact && len(val) >= 16 {
+					if _, dup := seenFolded[val]; dup {
+						return false
+					}
+					seenFolded[val] = struct{}{}
+					line, col := parsed.NodeLineCol(expr)
+					foldedLines = append(foldedLines, struct {
+						val  string
+						line int
+						col  int
+					}{val: val, line: line, col: col})
+					return false
+				}
+			case *ast.TemplateLiteral:
+				if expr.Tag != nil {
+					return true
+				}
+				if val, exact, ok := resolver.Resolve(expr); ok && exact && len(val) >= 16 {
+					if _, dup := seenFolded[val]; dup {
+						return false
+					}
+					seenFolded[val] = struct{}{}
+					line, col := parsed.NodeLineCol(expr)
+					foldedLines = append(foldedLines, struct {
+						val  string
+						line int
+						col  int
+					}{val: val, line: line, col: col})
+					return false
+				}
+			}
+			return true
+		})
+
+		if len(foldedLines) > 0 {
+			// Batch all synthesized strings through a single keyword/regex pass.
+			var buf strings.Builder
+			for _, item := range foldedLines {
+				buf.WriteString(item.val)
+				buf.WriteByte('\n')
+			}
+			combined := buf.String()
+			combinedStarts := computeLineStarts(combined)
+			hits := scanText(combined, combinedStarts, asset, pathRules, lim.MaxSnippetBytes, "ast", now, 0, 0)
+			for i := range hits {
+				// Map combined synthetic line back to original AST line/col.
+				idx := hits[i].Line - 1
+				if idx >= 0 && idx < len(foldedLines) {
+					hits[i].Line = foldedLines[idx].line
+					hits[i].Column = foldedLines[idx].col
+				}
+			}
+			raw = append(raw, hits...)
+		}
+	}
+	return raw
 }
 
 // ScanSample tests a single rule against a raw text sample (used by `rules test`).

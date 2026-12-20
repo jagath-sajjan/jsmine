@@ -17,7 +17,6 @@ import (
 	"github.com/jagath-sajjan/jsmine/internal/chunks"
 	"github.com/jagath-sajjan/jsmine/internal/collect"
 	"github.com/jagath-sajjan/jsmine/internal/config"
-	"github.com/jagath-sajjan/jsmine/internal/endpoints"
 	"github.com/jagath-sajjan/jsmine/internal/fetch"
 	"github.com/jagath-sajjan/jsmine/internal/output"
 	"github.com/jagath-sajjan/jsmine/internal/rules"
@@ -104,27 +103,75 @@ func (s collectScanner) Scan(ctx context.Context, req ScanRequest) ([]output.Fin
 		return nil, fmt.Errorf("create collector: %w", err)
 	}
 
+	// Phase 7 order: collect -> sourcemaps -> chunks -> (wayback) -> parse -> extractors -> rules -> merge -> output.
 	collected, err := collector.Collect(ctx, req.Targets)
 	if err != nil {
+		if ctx.Err() != nil {
+			req.Logger.Warn("collection interrupted; exiting with no assets")
+			return nil, nil
+		}
 		return nil, fmt.Errorf("collect assets: %w", err)
 	}
 
-	chunkRes, err := chunks.Discover(ctx, collected.Assets, chunks.Options{
-		Fetcher: client,
-		Scope:   req.Scope,
-		Logger:  req.Logger,
+	var findings []output.Finding
+
+	// Stage 2: source map recovery on initially collected bundles.
+	smRes, err := sourcemap.Recover(ctx, collected.Assets, sourcemap.Options{
+		Fetcher:   client,
+		Scope:     req.Scope,
+		Limits:    req.Config.Limits,
+		ProbeMaps: req.Config.ProbeMaps,
+		MapsDir:   req.Config.MapsDir,
+		NoRedact:  req.Config.NoRedact,
+		Logger:    req.Logger,
 	})
-	if err != nil {
-		return nil, fmt.Errorf("discover chunks: %w", err)
+	if err != nil && ctx.Err() == nil {
+		return nil, fmt.Errorf("recover source maps: %w", err)
 	}
-	if len(chunkRes.Assets) > 0 {
-		merged, dup := collect.MergeAssets(collected.Assets, chunkRes.Assets)
-		collected.Assets = merged
-		collected.Stats.DuplicatesMerged += dup
+	if smRes != nil {
+		if len(smRes.Assets) > 0 {
+			merged, dup := collect.MergeAssets(collected.Assets, smRes.Assets)
+			collected.Assets = merged
+			collected.Stats.DuplicatesMerged += dup
+		}
+		findings = append(findings, smRes.Findings...)
 	}
 
-	var findings []output.Finding
-	if req.Config.Wayback {
+	// Stage 3: lazy chunk discovery and source map recovery on new chunks.
+	if ctx.Err() == nil {
+		chunkRes, err := chunks.Discover(ctx, collected.Assets, chunks.Options{
+			Fetcher: client,
+			Scope:   req.Scope,
+			Logger:  req.Logger,
+		})
+		if err != nil && ctx.Err() == nil {
+			return nil, fmt.Errorf("discover chunks: %w", err)
+		}
+		if chunkRes != nil && len(chunkRes.Assets) > 0 {
+			merged, dup := collect.MergeAssets(collected.Assets, chunkRes.Assets)
+			collected.Assets = merged
+			collected.Stats.DuplicatesMerged += dup
+			if chunkSM, smErr := sourcemap.Recover(ctx, chunkRes.Assets, sourcemap.Options{
+				Fetcher:   client,
+				Scope:     req.Scope,
+				Limits:    req.Config.Limits,
+				ProbeMaps: req.Config.ProbeMaps,
+				MapsDir:   req.Config.MapsDir,
+				NoRedact:  req.Config.NoRedact,
+				Logger:    req.Logger,
+			}); smErr == nil && chunkSM != nil {
+				if len(chunkSM.Assets) > 0 {
+					merged2, dup2 := collect.MergeAssets(collected.Assets, chunkSM.Assets)
+					collected.Assets = merged2
+					collected.Stats.DuplicatesMerged += dup2
+				}
+				findings = append(findings, chunkSM.Findings...)
+			}
+		}
+	}
+
+	// Stage 4: opt-in Wayback CDX discovery.
+	if req.Config.Wayback && ctx.Err() == nil {
 		wbClient, err := wayback.NewArchiveFetcher(fetch.Options{
 			Limits:    req.Config.Limits,
 			Rate:      req.Config.Rate,
@@ -148,10 +195,10 @@ func (s collectScanner) Scan(ctx context.Context, req ScanRequest) ([]output.Fin
 			Limit:       req.Config.WaybackLimit,
 			Logger:      req.Logger,
 		})
-		if err != nil {
+		if err != nil && ctx.Err() == nil {
 			return nil, fmt.Errorf("wayback discovery: %w", err)
 		}
-		if len(wbRes.Assets) > 0 {
+		if wbRes != nil && len(wbRes.Assets) > 0 {
 			merged, dup := collect.MergeAssets(collected.Assets, wbRes.Assets)
 			collected.Assets = merged
 			collected.Stats.DuplicatesMerged += dup
@@ -169,25 +216,6 @@ func (s collectScanner) Scan(ctx context.Context, req ScanRequest) ([]output.Fin
 		}
 	}
 
-	smRes, err := sourcemap.Recover(ctx, collected.Assets, sourcemap.Options{
-		Fetcher:   client,
-		Scope:     req.Scope,
-		Limits:    req.Config.Limits,
-		ProbeMaps: req.Config.ProbeMaps,
-		MapsDir:   req.Config.MapsDir,
-		NoRedact:  req.Config.NoRedact,
-		Logger:    req.Logger,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("recover source maps: %w", err)
-	}
-	if len(smRes.Assets) > 0 {
-		merged, dup := collect.MergeAssets(collected.Assets, smRes.Assets)
-		collected.Assets = merged
-		collected.Stats.DuplicatesMerged += dup
-	}
-	findings = append(findings, smRes.Findings...)
-
 	collected.Frameworks = chunks.DetectFrameworks(collected.Assets)
 	if len(collected.Frameworks) > 0 {
 		req.Logger.Info("frameworks detected", "frameworks", collected.Frameworks)
@@ -203,33 +231,30 @@ func (s collectScanner) Scan(ctx context.Context, req ScanRequest) ([]output.Fin
 		}
 	}
 
+	// Stage 5-8: single-pass parse -> extractors -> rules -> merge.
 	if s.analyzer != nil {
 		more, err := s.analyzer.Analyze(ctx, collected, req)
-		if err != nil {
+		if err != nil && ctx.Err() == nil {
 			return nil, fmt.Errorf("analyze assets: %w", err)
 		}
 		findings = append(findings, more...)
 	} else {
-		epRes, err := endpoints.Extract(ctx, collected.Assets, endpoints.Options{Limits: req.Config.Limits})
-		if err != nil {
-			return nil, fmt.Errorf("extract endpoints: %w", err)
-		}
-		for _, w := range epRes.Warnings {
-			req.Logger.Warn("JS parse fallback", "detail", w)
-		}
-		req.Logger.Info("endpoint extraction complete", "endpoints", len(epRes.Endpoints))
-		findings = append(findings, endpoints.ToFindings(epRes.Endpoints)...)
-
 		ruleList, err := rules.LoadAll(req.Config.RulesDirs)
 		if err != nil {
 			return nil, fmt.Errorf("load rules: %w", err)
 		}
-		secRes, err := secrets.Scan(ctx, collected.Assets, ruleList, secrets.Options{Limits: req.Config.Limits})
-		if err != nil {
-			return nil, fmt.Errorf("scan secrets: %w", err)
-		}
-		req.Logger.Info("secret scan complete", "rules", len(ruleList), "findings", len(secRes.Findings))
-		findings = append(findings, secrets.ToOutputFindings(secRes.Findings)...)
+		more, st := analyzeAssetsConcurrently(ctx, collected.Assets, ruleList, req.Config.Concurrency, req.Config.Limits, req.Logger)
+		req.Logger.Info("analysis complete",
+			"assets", st.AssetsTotal,
+			"parsed", st.Parsed,
+			"fallbacks", st.Fallbacks,
+			"file_errors", st.FileErrors,
+			"endpoints", st.Endpoints,
+			"secrets", st.Secrets,
+			"rules", len(ruleList),
+			"interrupted", st.Cancelled,
+		)
+		findings = append(findings, more...)
 	}
 	return findings, nil
 }
@@ -364,6 +389,8 @@ type scanFlags struct {
 	saveDir           string
 	outputPath        string
 	format            string
+	only              []string
+	severities        []string
 	minConfidence     int
 	noRedact          bool
 	quiet             bool
@@ -411,7 +438,9 @@ func newScanCommand(opts Options) *cobra.Command {
 	f.StringArrayVar(&sf.rulesDirs, "rules", nil, "Additional YAML rules directory or file (repeatable)")
 	f.StringVar(&sf.saveDir, "save-dir", "", "Save collected JS assets to this directory using safe filenames")
 	f.StringVarP(&sf.outputPath, "output", "o", "", "Write results to file instead of stdout")
-	f.StringVarP(&sf.format, "format", "f", config.DefaultFormat, "Output format: text|json|jsonl|md")
+	f.StringVarP(&sf.format, "format", "f", config.DefaultFormat, "Output format: text|json|jsonl|md|sarif")
+	f.StringSliceVar(&sf.only, "only", nil, "Limit output to finding types (e.g. endpoints,secrets,sourcemaps)")
+	f.StringSliceVar(&sf.severities, "severity", nil, "Limit output to severities (comma-separated: info,low,medium,high,critical)")
 	f.IntVar(&sf.minConfidence, "min-confidence", config.DefaultMinConfidence, "Minimum finding confidence (0-100)")
 	f.BoolVar(&sf.noRedact, "no-redact", false, "Print full secret values instead of redacting them")
 	f.BoolVarP(&sf.quiet, "quiet", "q", false, "Suppress info and warning logs on stderr")
@@ -464,6 +493,20 @@ func runScan(cmd *cobra.Command, opts Options, sf *scanFlags) error {
 	}
 
 	filtered := output.FilterByConfidence(findings, cfg.MinConfidence)
+	if len(cfg.Only) > 0 {
+		canonicalTypes := make([]string, 0, len(cfg.Only))
+		for _, raw := range cfg.Only {
+			t, ok := output.NormalizeTypeAlias(raw)
+			if !ok {
+				return usageErr(fmt.Errorf("invalid --only type %q", raw))
+			}
+			canonicalTypes = append(canonicalTypes, t)
+		}
+		filtered = output.FilterByTypes(filtered, canonicalTypes)
+	}
+	if len(cfg.Severities) > 0 {
+		filtered = output.FilterBySeverities(filtered, cfg.Severities)
+	}
 
 	var outWriter io.Writer = opts.Stdout
 	var outFile *os.File
@@ -487,6 +530,7 @@ func runScan(cmd *cobra.Command, opts Options, sf *scanFlags) error {
 		Format:   cfg.Format,
 		NoRedact: cfg.NoRedact,
 		Color:    color,
+		Version:  opts.BuildInfo.Version,
 	}); err != nil {
 		return runtimeErr(err)
 	}
@@ -590,6 +634,14 @@ func buildOverrides(cmd *cobra.Command, sf *scanFlags) config.Overrides {
 	if flags.Changed("format") {
 		v := sf.format
 		ov.Format = &v
+	}
+	if flags.Changed("only") {
+		ov.Only = sf.only
+		ov.HasOnly = true
+	}
+	if flags.Changed("severity") {
+		ov.Severities = sf.severities
+		ov.HasSeverities = true
 	}
 	if flags.Changed("min-confidence") {
 		v := sf.minConfidence

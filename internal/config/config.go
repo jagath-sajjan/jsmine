@@ -56,6 +56,8 @@ type Config struct {
 	IncludeHosts      []string      `yaml:"include_hosts"`
 	Output            string        `yaml:"output"`
 	Format            string        `yaml:"format"`
+	Only              []string      `yaml:"only"`
+	Severities        []string      `yaml:"severities"`
 	MinConfidence     int           `yaml:"min_confidence"`
 	NoRedact          bool          `yaml:"no_redact"`
 	Quiet             bool          `yaml:"quiet"`
@@ -93,6 +95,10 @@ type Overrides struct {
 	HasInclude        bool
 	Output            *string
 	Format            *string
+	Only              []string
+	HasOnly           bool
+	Severities        []string
+	HasSeverities     bool
 	MinConfidence     *int
 	NoRedact          *bool
 	Quiet             *bool
@@ -137,6 +143,8 @@ type fileConfig struct {
 	IncludeHosts      *[]string `yaml:"include_hosts"`
 	Output            *string   `yaml:"output"`
 	Format            *string   `yaml:"format"`
+	Only              *[]string `yaml:"only"`
+	Severities        *[]string `yaml:"severities"`
 	MinConfidence     *int      `yaml:"min_confidence"`
 	NoRedact          *bool     `yaml:"no_redact"`
 	Quiet             *bool     `yaml:"quiet"`
@@ -321,6 +329,12 @@ func applyFile(cfg *Config, path string) error {
 	if fc.Format != nil {
 		cfg.Format = *fc.Format
 	}
+	if fc.Only != nil {
+		cfg.Only = append([]string(nil), (*fc.Only)...)
+	}
+	if fc.Severities != nil {
+		cfg.Severities = append([]string(nil), (*fc.Severities)...)
+	}
 	if fc.MinConfidence != nil {
 		cfg.MinConfidence = *fc.MinConfidence
 	}
@@ -488,6 +502,12 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	if v, ok := lookup("JSMINE_FORMAT"); ok && v != "" {
 		cfg.Format = v
 	}
+	if v, ok := lookup("JSMINE_ONLY"); ok && strings.TrimSpace(v) != "" {
+		cfg.Only = splitTrimNonEmpty(v, ",")
+	}
+	if v, ok := lookup("JSMINE_SEVERITY"); ok && strings.TrimSpace(v) != "" {
+		cfg.Severities = splitTrimNonEmpty(v, ",")
+	}
 	if v, ok := lookup("JSMINE_MIN_CONFIDENCE"); ok && v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {
@@ -596,6 +616,12 @@ func applyFlags(cfg *Config, f Overrides) {
 	if f.Format != nil {
 		cfg.Format = *f.Format
 	}
+	if f.HasOnly {
+		cfg.Only = append([]string(nil), f.Only...)
+	}
+	if f.HasSeverities {
+		cfg.Severities = append([]string(nil), f.Severities...)
+	}
 	if f.MinConfidence != nil {
 		cfg.MinConfidence = *f.MinConfidence
 	}
@@ -664,9 +690,18 @@ func (c *Config) Validate() error {
 	}
 	c.Format = strings.ToLower(strings.TrimSpace(c.Format))
 	switch c.Format {
-	case "text", "json", "jsonl", "md":
+	case "text", "json", "jsonl", "md", "sarif":
 	default:
-		return fmt.Errorf("invalid format %q: must be one of text, json, jsonl, md", c.Format)
+		return fmt.Errorf("invalid format %q: must be one of text, json, jsonl, md, sarif", c.Format)
+	}
+	for i, s := range c.Severities {
+		norm := strings.ToLower(strings.TrimSpace(s))
+		switch norm {
+		case "info", "low", "medium", "high", "critical":
+			c.Severities[i] = norm
+		default:
+			return fmt.Errorf("invalid severity %q: must be one of info, low, medium, high, critical", s)
+		}
 	}
 	if c.MinConfidence < 0 || c.MinConfidence > 100 {
 		return fmt.Errorf("min_confidence must be between 0 and 100, got %d", c.MinConfidence)

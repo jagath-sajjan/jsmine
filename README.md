@@ -6,7 +6,7 @@ Static JavaScript attack-surface miner for bug bounty hunters and red/purple tea
 
 ## Status
 
-`jsmine` is currently in early development (Phase 6: secret detection & community YAML rules). `scan` collects JS assets, discovers lazy chunks, optionally queries Wayback (`--wayback`), recovers v3 source maps, fingerprints frameworks, extracts AST-based endpoints/params, and scans secrets using 31 built-in + custom YAML rules with confidence scoring and default redaction.
+`jsmine` is approaching **v0.1.0 (unreleased)**: the full static pipeline (`collect → sourcemaps → chunks → wayback → single-pass AST parse → endpoints & secrets → merge → output`) is wired with `text`, `json`, `jsonl`, `md`, and `sarif` formats, `--only`/`--severity`/`--min-confidence`/`--fail-on` filters, fuzz targets, benchmarks, and a documented [threat model](docs/threat-model.md).
 
 ## Features
 

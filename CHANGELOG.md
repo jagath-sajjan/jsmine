@@ -5,9 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.0] - Unreleased
 
 ### Added
+- Single-pass concurrent scan orchestrator (`internal/cli/pipeline.go`): `collect → sourcemaps → chunks → (wayback) → parse → extractors → rules → merge → output` with bounded worker pool, per-file error/panic isolation, graceful Ctrl-C partial result flushing, and stderr stage counts.
+- SARIF 2.1.0 output format (`-f sarif`), upgraded Markdown report (summary table, severity grouping, per-finding context), and `--only` / `--severity` filters applied before `--fail-on`.
+- Reused `jsast.ParseResult` and `jsast.Resolver` across `endpoints.ExtractParsed` and `secrets.ScanParsed`, plus batched AST secret scanning and `BenchmarkSinglePassPipelineLargeBundle`.
+- Native Go fuzz targets for scope rules (`internal/scope`), source map parsing/sanitization (`internal/sourcemap`), endpoint normalization/resolution (`internal/endpoints`), and AST parsing/walking (`internal/jsast`) with seed corpora in `testdata/fuzz`.
+- Security hardening tests (`internal/cli/hardening_test.go`) covering deeply nested JS, pathological RE2 inputs, secret redaction across all 5 formats, per-file fault isolation, partial flush, and source map traversal rejection.
+- Threat model documentation (`docs/threat-model.md`).
 - YAML community rules engine (`internal/rules`, `rules/embed.go`) with strict unknown-field validation and `file:line` error reporting, embedded defaults plus `~/.config/jsmine/rules/` and `--rules <dir>` loading, and `jsmine rules list|validate|test` subcommands.
 - 31 built-in provider-specific and generic secret rules across `rules/{cloud,payments_comms,vcs_saas,generic}.yaml` (AWS, Google, Firebase, Azure, Supabase, Stripe, Twilio, SendGrid, Mailgun, Slack, GitHub, GitLab, Mapbox, Algolia, Sentry, Cloudinary, Okta/Auth0, JWT, private keys, basic auth URLs, generic high-entropy assignments).
 - Secret scanner (`internal/secrets`) scanning both raw text and AST-folded concatenations/templates, Shannon entropy gating, confidence scoring model, static JWT header/payload inspection (`alg:none` and expiry, never verified), SHA-256 value deduplication, and default redaction.

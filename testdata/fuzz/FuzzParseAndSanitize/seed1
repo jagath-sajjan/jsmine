@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"version\":3,\"sources\":[\"../../etc/passwd\",\"webpack:///./src/a.js\"],\"sourcesContent\":[\"x\",\"y\"]}")

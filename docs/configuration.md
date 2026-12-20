@@ -41,7 +41,9 @@ typos fail fast.
 | `scope_file` | `JSMINE_SCOPE_FILE` | `""` | Path to a scope rules file. |
 | `include_hosts` | `JSMINE_INCLUDE_HOSTS` | `[]` | Extra hosts/scope rules to allow. Env var is comma-separated. |
 | `output` | `JSMINE_OUTPUT` | `""` | Write results to this file instead of `stdout`. |
-| `format` | `JSMINE_FORMAT` | `text` | Output format: `text`, `json`, `jsonl`, or `md`. |
+| `format` | `JSMINE_FORMAT` | `text` | Output format: `text`, `json`, `jsonl`, `md`, or `sarif`. |
+| `only` | `JSMINE_ONLY` | `[]` | Limit output to finding types (comma-separated in env var). |
+| `severities` | `JSMINE_SEVERITY` | `[]` | Limit output to severities (comma-separated: `info,low,medium,high,critical`). |
 | `min_confidence` | `JSMINE_MIN_CONFIDENCE` | `0` | Hide findings with confidence below this threshold (`0..100`). |
 | `no_redact` | `JSMINE_NO_REDACT` | `false` | Show full secret values instead of redacting them. |
 | `quiet` | `JSMINE_QUIET` | `false` | Emit only error-level logs to `stderr`. Cannot be combined with `verbose`. |

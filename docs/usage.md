@@ -62,7 +62,9 @@ jsmine scan -l targets.txt -f md -o report.md
     --rules strings         Additional YAML rules directory or file (repeatable)
     --save-dir string       Save collected JS assets to directory (safe filenames)
 -o, --output string         Write results to file instead of stdout
--f, --format string         Output format: text|json|jsonl|md (default "text")
+-f, --format string         Output format: text|json|jsonl|md|sarif (default "text")
+    --only strings          Filter output to finding types (e.g. endpoints,secrets,sourcemaps)
+    --severity strings      Filter output to severities (comma-separated: info,low,medium,high,critical)
     --min-confidence int    Minimum finding confidence 0-100 (default 0)
     --no-redact             Print full secret values instead of redacting
 -q, --quiet                 Suppress info and warning logs on stderr
@@ -76,10 +78,14 @@ variables, limits, and scope-file syntax.
 
 ## Output Formats & Redaction
 
-- `text`: `[SEVERITY] [type] value (source:line:col, conf=N)` with ANSI color only when `stdout` is a TTY and neither `--no-color`, `NO_COLOR`, nor `TERM=dumb` is set.
+- `text`: bare `METHOD URL` lines for endpoints (pipe-friendly with `--only endpoints`); `[SEVERITY] [type] value (source:line:col, conf=N)` for other findings. ANSI color is enabled only when `stdout` is a TTY and neither `--no-color`, `NO_COLOR`, nor `TERM=dumb` is set.
 - `json`: pretty-printed JSON array (`[]` when empty), deterministically sorted.
 - `jsonl`: one JSON object per line.
-- `md`: Markdown table with escaped pipe and newline characters.
+- `md`: Markdown report with summary counts table, severity-grouped sections, and per-finding context (escaped pipes/newlines).
+- `sarif`: SARIF 2.1.0 JSON suitable for GitHub code scanning and CI pipelines.
+
+`--only`, `--severity`, and `--min-confidence` apply **before** output and
+**before** `--fail-on` exit-code evaluation.
 
 Findings with `type: "secret"` are redacted by default (prefix/suffix only),
 including matching substrings inside `context`. Pass `--no-redact` to print full
