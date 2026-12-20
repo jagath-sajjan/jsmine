@@ -41,6 +41,11 @@ typos fail fast.
 | `save` | `JSMINE_SAVE` | `false` | Persist a local snapshot after scanning (see [diff.md](diff.md)). |
 | `store_dir` | `JSMINE_STORE_DIR` | `$XDG_DATA_HOME/jsmine` | Directory for local snapshot JSON files. |
 | `store_secrets` | `JSMINE_STORE_SECRETS` | `false` | Store plaintext secret values in snapshots (default stores SHA-256 hashes only). |
+| `discord_webhook` | `JSMINE_DISCORD_WEBHOOK` | `""` | Opt-in Discord webhook URL (redacted in logs/errors). |
+| `slack_webhook` | `JSMINE_SLACK_WEBHOOK` | `""` | Opt-in Slack webhook URL (redacted in logs/errors). |
+| `webhook` | `JSMINE_WEBHOOK_URL` | `""` | Opt-in generic JSON webhook URL (redacted in logs/errors). |
+| `telegram_token` | `JSMINE_TELEGRAM_TOKEN` | `""` | Opt-in Telegram bot token (redacted in logs/errors). |
+| `telegram_chat_id` | `JSMINE_TELEGRAM_CHAT_ID` | `""` | Target Telegram chat ID for bot alerts. |
 | `scope_file` | `JSMINE_SCOPE_FILE` | `""` | Path to a scope rules file. |
 | `include_hosts` | `JSMINE_INCLUDE_HOSTS` | `[]` | Extra hosts/scope rules to allow. Env var is comma-separated. |
 | `output` | `JSMINE_OUTPUT` | `""` | Write results to this file instead of `stdout`. |

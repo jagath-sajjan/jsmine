@@ -8,6 +8,7 @@
 | Command | Description |
 | --- | --- |
 | `jsmine scan` | Scan target URLs for JavaScript attack surface (use `--save` to persist a snapshot). |
+| `jsmine watch <target...>` | Continuously monitor targets, diff changes, and send optional alerts (see [watch.md](watch.md)). |
 | `jsmine diff <target>` | Compare two stored snapshots (`--from`, `--to`, `-f text\|json\|md`, `--only endpoints`). |
 | `jsmine history <target>` | List stored snapshots for a target (`-f text\|json`). |
 | `jsmine snapshots prune` | Delete older snapshots keeping `--keep N` per target. |

@@ -1,0 +1,15 @@
+.git
+.github
+bin
+dist
+out
+jsmine-out
+.jsmine
+coverage.*
+*.out
+*.snap
+*.test
+*.log
+.env
+.env.*
+docs

@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.0] - Unreleased
 
 ### Added
+- Continuous monitoring command `jsmine watch <target...> --interval 30m` with jitter, exponential error backoff, scope enforcement, graceful shutdown, persisted `<store-dir>/watch_state.json`, `--quiet-first-run`, and `--notify-on` filters.
+- Opt-in notification engine (`internal/notify`) supporting Discord, Slack, generic JSON webhook, and Telegram bot with URL/token redaction in logs and errors, rate limiting, batching, and retries.
+- Multi-stage non-root distroless `Dockerfile`, `.dockerignore`, and `docs/watch.md` (systemd unit, Docker, and GitHub Actions cron examples).
 - XDG-aware local JSON snapshot store (`internal/store`) with atomic writes, symlink rejection, SHA-256-only secret storage by default (`--store-secrets` opt-in), schema versioning (`v2`), automatic `v1 -> v2` migration, corruption warnings, `first_seen`/`last_seen` tracking, and pruning.
 - Snapshot diff engine (`internal/diff`) comparing new/removed/changed assets, new/removed endpoints, new params on existing endpoints, new/removed secrets, and severity changes, ranked by interest score with `text`/`json`/`md` formatters and pipe-friendly `--only endpoints`.
 - CLI commands: `jsmine scan --save`, `jsmine diff <target>`, `jsmine history <target>`, `jsmine snapshots prune --keep N`, and `docs/diff.md`.

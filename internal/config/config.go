@@ -55,6 +55,11 @@ type Config struct {
 	SaveSnapshot      bool          `yaml:"save"`
 	StoreDir          string        `yaml:"store_dir"`
 	StoreSecrets      bool          `yaml:"store_secrets"`
+	DiscordWebhook    string        `yaml:"discord_webhook"`
+	SlackWebhook      string        `yaml:"slack_webhook"`
+	GenericWebhook    string        `yaml:"webhook"`
+	TelegramToken     string        `yaml:"telegram_token"`
+	TelegramChatID    string        `yaml:"telegram_chat_id"`
 	ScopeFile         string        `yaml:"scope_file"`
 	IncludeHosts      []string      `yaml:"include_hosts"`
 	Output            string        `yaml:"output"`
@@ -96,6 +101,11 @@ type Overrides struct {
 	SaveSnapshot      *bool
 	StoreDir          *string
 	StoreSecrets      *bool
+	DiscordHook       *string
+	SlackHook         *string
+	GenericHook       *string
+	TelegramTok       *string
+	TelegramChat      *string
 	ScopeFile         *string
 	IncludeHosts      []string
 	HasInclude        bool
@@ -148,6 +158,11 @@ type fileConfig struct {
 	SaveSnapshot      *bool     `yaml:"save"`
 	StoreDir          *string   `yaml:"store_dir"`
 	StoreSecrets      *bool     `yaml:"store_secrets"`
+	DiscordWebhook    *string   `yaml:"discord_webhook"`
+	SlackWebhook      *string   `yaml:"slack_webhook"`
+	GenericWebhook    *string   `yaml:"webhook"`
+	TelegramToken     *string   `yaml:"telegram_token"`
+	TelegramChatID    *string   `yaml:"telegram_chat_id"`
 	ScopeFile         *string   `yaml:"scope_file"`
 	IncludeHosts      *[]string `yaml:"include_hosts"`
 	Output            *string   `yaml:"output"`
@@ -334,6 +349,21 @@ func applyFile(cfg *Config, path string) error {
 	}
 	if fc.StoreSecrets != nil {
 		cfg.StoreSecrets = *fc.StoreSecrets
+	}
+	if fc.DiscordWebhook != nil {
+		cfg.DiscordWebhook = *fc.DiscordWebhook
+	}
+	if fc.SlackWebhook != nil {
+		cfg.SlackWebhook = *fc.SlackWebhook
+	}
+	if fc.GenericWebhook != nil {
+		cfg.GenericWebhook = *fc.GenericWebhook
+	}
+	if fc.TelegramToken != nil {
+		cfg.TelegramToken = *fc.TelegramToken
+	}
+	if fc.TelegramChatID != nil {
+		cfg.TelegramChatID = *fc.TelegramChatID
 	}
 	if fc.ScopeFile != nil {
 		cfg.ScopeFile = *fc.ScopeFile
@@ -525,6 +555,21 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		}
 		cfg.StoreSecrets = b
 	}
+	if v, ok := lookup("JSMINE_DISCORD_WEBHOOK"); ok {
+		cfg.DiscordWebhook = v
+	}
+	if v, ok := lookup("JSMINE_SLACK_WEBHOOK"); ok {
+		cfg.SlackWebhook = v
+	}
+	if v, ok := lookup("JSMINE_WEBHOOK_URL"); ok {
+		cfg.GenericWebhook = v
+	}
+	if v, ok := lookup("JSMINE_TELEGRAM_TOKEN"); ok {
+		cfg.TelegramToken = v
+	}
+	if v, ok := lookup("JSMINE_TELEGRAM_CHAT_ID"); ok {
+		cfg.TelegramChatID = v
+	}
 	if v, ok := lookup("JSMINE_SCOPE_FILE"); ok {
 		cfg.ScopeFile = v
 	}
@@ -647,6 +692,21 @@ func applyFlags(cfg *Config, f Overrides) {
 	}
 	if f.StoreSecrets != nil {
 		cfg.StoreSecrets = *f.StoreSecrets
+	}
+	if f.DiscordHook != nil {
+		cfg.DiscordWebhook = *f.DiscordHook
+	}
+	if f.SlackHook != nil {
+		cfg.SlackWebhook = *f.SlackHook
+	}
+	if f.GenericHook != nil {
+		cfg.GenericWebhook = *f.GenericHook
+	}
+	if f.TelegramTok != nil {
+		cfg.TelegramToken = *f.TelegramTok
+	}
+	if f.TelegramChat != nil {
+		cfg.TelegramChatID = *f.TelegramChat
 	}
 	if f.ScopeFile != nil {
 		cfg.ScopeFile = *f.ScopeFile

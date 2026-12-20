@@ -379,6 +379,7 @@ func NewRootCommand(opts Options) *cobra.Command {
 
 	root.AddCommand(
 		newScanCommand(opts),
+		newWatchCommand(opts),
 		newDiffCommand(opts),
 		newHistoryCommand(opts),
 		newSnapshotsCommand(opts),
