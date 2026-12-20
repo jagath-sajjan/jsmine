@@ -52,6 +52,9 @@ type Config struct {
 	WaybackLimit      int           `yaml:"wayback_limit"`
 	RulesDirs         []string      `yaml:"rules_dirs"`
 	SaveDir           string        `yaml:"save_dir"`
+	SaveSnapshot      bool          `yaml:"save"`
+	StoreDir          string        `yaml:"store_dir"`
+	StoreSecrets      bool          `yaml:"store_secrets"`
 	ScopeFile         string        `yaml:"scope_file"`
 	IncludeHosts      []string      `yaml:"include_hosts"`
 	Output            string        `yaml:"output"`
@@ -90,6 +93,9 @@ type Overrides struct {
 	RulesDirs         []string
 	HasRulesDirs      bool
 	SaveDir           *string
+	SaveSnapshot      *bool
+	StoreDir          *string
+	StoreSecrets      *bool
 	ScopeFile         *string
 	IncludeHosts      []string
 	HasInclude        bool
@@ -139,6 +145,9 @@ type fileConfig struct {
 	WaybackLimit      *int      `yaml:"wayback_limit"`
 	RulesDirs         *[]string `yaml:"rules_dirs"`
 	SaveDir           *string   `yaml:"save_dir"`
+	SaveSnapshot      *bool     `yaml:"save"`
+	StoreDir          *string   `yaml:"store_dir"`
+	StoreSecrets      *bool     `yaml:"store_secrets"`
 	ScopeFile         *string   `yaml:"scope_file"`
 	IncludeHosts      *[]string `yaml:"include_hosts"`
 	Output            *string   `yaml:"output"`
@@ -317,6 +326,15 @@ func applyFile(cfg *Config, path string) error {
 	if fc.SaveDir != nil {
 		cfg.SaveDir = *fc.SaveDir
 	}
+	if fc.SaveSnapshot != nil {
+		cfg.SaveSnapshot = *fc.SaveSnapshot
+	}
+	if fc.StoreDir != nil {
+		cfg.StoreDir = *fc.StoreDir
+	}
+	if fc.StoreSecrets != nil {
+		cfg.StoreSecrets = *fc.StoreSecrets
+	}
 	if fc.ScopeFile != nil {
 		cfg.ScopeFile = *fc.ScopeFile
 	}
@@ -490,6 +508,23 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	if v, ok := lookup("JSMINE_SAVE_DIR"); ok {
 		cfg.SaveDir = v
 	}
+	if v, ok := lookup("JSMINE_SAVE"); ok && v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("invalid JSMINE_SAVE %q: %w", v, err)
+		}
+		cfg.SaveSnapshot = b
+	}
+	if v, ok := lookup("JSMINE_STORE_DIR"); ok {
+		cfg.StoreDir = v
+	}
+	if v, ok := lookup("JSMINE_STORE_SECRETS"); ok && v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("invalid JSMINE_STORE_SECRETS %q: %w", v, err)
+		}
+		cfg.StoreSecrets = b
+	}
 	if v, ok := lookup("JSMINE_SCOPE_FILE"); ok {
 		cfg.ScopeFile = v
 	}
@@ -603,6 +638,15 @@ func applyFlags(cfg *Config, f Overrides) {
 	}
 	if f.SaveDir != nil {
 		cfg.SaveDir = *f.SaveDir
+	}
+	if f.SaveSnapshot != nil {
+		cfg.SaveSnapshot = *f.SaveSnapshot
+	}
+	if f.StoreDir != nil {
+		cfg.StoreDir = *f.StoreDir
+	}
+	if f.StoreSecrets != nil {
+		cfg.StoreSecrets = *f.StoreSecrets
 	}
 	if f.ScopeFile != nil {
 		cfg.ScopeFile = *f.ScopeFile

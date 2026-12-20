@@ -7,7 +7,10 @@
 
 | Command | Description |
 | --- | --- |
-| `jsmine scan` | Scan target URLs for JavaScript attack surface (currently uses a stub collector in Phase 1). |
+| `jsmine scan` | Scan target URLs for JavaScript attack surface (use `--save` to persist a snapshot). |
+| `jsmine diff <target>` | Compare two stored snapshots (`--from`, `--to`, `-f text\|json\|md`, `--only endpoints`). |
+| `jsmine history <target>` | List stored snapshots for a target (`-f text\|json`). |
+| `jsmine snapshots prune` | Delete older snapshots keeping `--keep N` per target. |
 | `jsmine version` | Print version, commit, and build date. |
 | `jsmine rules list` | List built-in and custom YAML rules (`--rules`, `-f text\|json`). |
 | `jsmine rules validate <path>` | Strictly validate a YAML rule file or directory with `file:line` errors. |
@@ -61,6 +64,9 @@ jsmine scan -l targets.txt -f md -o report.md
     --wayback-limit int     Max historical JS snapshots from Wayback (default 50)
     --rules strings         Additional YAML rules directory or file (repeatable)
     --save-dir string       Save collected JS assets to directory (safe filenames)
+    --save                  Save scan snapshot locally for history and diffing
+    --store-dir string      Snapshot store directory (default $XDG_DATA_HOME/jsmine)
+    --store-secrets         Store plaintext secrets in snapshots (default hashes only)
 -o, --output string         Write results to file instead of stdout
 -f, --format string         Output format: text|json|jsonl|md|sarif (default "text")
     --only strings          Filter output to finding types (e.g. endpoints,secrets,sourcemaps)

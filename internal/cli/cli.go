@@ -23,6 +23,7 @@ import (
 	"github.com/jagath-sajjan/jsmine/internal/scope"
 	"github.com/jagath-sajjan/jsmine/internal/secrets"
 	"github.com/jagath-sajjan/jsmine/internal/sourcemap"
+	"github.com/jagath-sajjan/jsmine/internal/store"
 	"github.com/jagath-sajjan/jsmine/internal/wayback"
 )
 
@@ -256,6 +257,28 @@ func (s collectScanner) Scan(ctx context.Context, req ScanRequest) ([]output.Fin
 		)
 		findings = append(findings, more...)
 	}
+
+	if req.Config.SaveSnapshot && len(req.Targets) > 0 {
+		updated, saved, err := buildAndSaveSnapshot(req.Config, req.Targets[0], collected.Assets, collected.Frameworks, findings, "dev")
+		if err != nil {
+			return nil, fmt.Errorf("save snapshot: %w", err)
+		}
+		findings = updated
+		req.Logger.Info("snapshot saved", "id", saved.ID, "target", saved.Target, "store_secrets", req.Config.StoreSecrets)
+	} else if len(req.Targets) > 0 {
+		// Enrich live findings with first_seen only if a store directory already exists.
+		checkDir := req.Config.StoreDir
+		if checkDir == "" {
+			checkDir = store.DefaultDir()
+		}
+		if fi, statErr := os.Stat(checkDir); statErr == nil && fi.IsDir() {
+			if st, err := store.Open(checkDir); err == nil {
+				if prev, lerr := st.Latest(req.Targets[0]); lerr == nil && prev != nil {
+					applyFirstSeenFromPrev(findings, prev)
+				}
+			}
+		}
+	}
 	return findings, nil
 }
 
@@ -356,6 +379,9 @@ func NewRootCommand(opts Options) *cobra.Command {
 
 	root.AddCommand(
 		newScanCommand(opts),
+		newDiffCommand(opts),
+		newHistoryCommand(opts),
+		newSnapshotsCommand(opts),
 		newVersionCommand(opts),
 		newRulesCommand(opts),
 		newCompletionCommand(opts),
@@ -387,6 +413,9 @@ type scanFlags struct {
 	waybackLimit      int
 	rulesDirs         []string
 	saveDir           string
+	saveSnapshot      bool
+	storeDir          string
+	storeSecrets      bool
 	outputPath        string
 	format            string
 	only              []string
@@ -437,6 +466,9 @@ func newScanCommand(opts Options) *cobra.Command {
 	f.IntVar(&sf.waybackLimit, "wayback-limit", config.DefaultWaybackLimit, "Maximum historical JS snapshots to fetch from Wayback")
 	f.StringArrayVar(&sf.rulesDirs, "rules", nil, "Additional YAML rules directory or file (repeatable)")
 	f.StringVar(&sf.saveDir, "save-dir", "", "Save collected JS assets to this directory using safe filenames")
+	f.BoolVar(&sf.saveSnapshot, "save", false, "Save scan snapshot locally for history and diffing")
+	f.StringVar(&sf.storeDir, "store-dir", "", "Snapshot store directory (default: $XDG_DATA_HOME/jsmine)")
+	f.BoolVar(&sf.storeSecrets, "store-secrets", false, "Persist plaintext secret values in snapshots (default stores SHA-256 hashes only)")
 	f.StringVarP(&sf.outputPath, "output", "o", "", "Write results to file instead of stdout")
 	f.StringVarP(&sf.format, "format", "f", config.DefaultFormat, "Output format: text|json|jsonl|md|sarif")
 	f.StringSliceVar(&sf.only, "only", nil, "Limit output to finding types (e.g. endpoints,secrets,sourcemaps)")
@@ -618,6 +650,18 @@ func buildOverrides(cmd *cobra.Command, sf *scanFlags) config.Overrides {
 	if flags.Changed("save-dir") {
 		v := sf.saveDir
 		ov.SaveDir = &v
+	}
+	if flags.Changed("save") {
+		v := sf.saveSnapshot
+		ov.SaveSnapshot = &v
+	}
+	if flags.Changed("store-dir") {
+		v := sf.storeDir
+		ov.StoreDir = &v
+	}
+	if flags.Changed("store-secrets") {
+		v := sf.storeSecrets
+		ov.StoreSecrets = &v
 	}
 	if flags.Changed("scope-file") {
 		v := sf.scopeFile

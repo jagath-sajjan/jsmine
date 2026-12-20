@@ -23,12 +23,13 @@ Implemented:
 - Source map recovery (`internal/sourcemap`) detecting headers, `sourceMappingURL` (including `data:` URIs), and `.map` probes; parsing v3 & indexed maps; path-traversal/symlink-safe tree reconstruction under `--maps-dir`; re-injecting recovered sources (`from_sourcemap`); and emitting exposure + `node_modules`/internal-path/redacted dev-username intel (see [docs/sourcemaps.md](docs/sourcemaps.md))
 - AST-based endpoint & parameter extraction (`internal/jsast`, `internal/endpoints`) with constant folding, fallback tokenizer, `fetch`/`axios`/XHR/jQuery/`sendBeacon`/`WebSocket`/`EventSource`/`ky`/`superagent`/`got`/GraphQL/router extractors, base URL resolution, noise filtering, and global deduplication (see [docs/endpoints.md](docs/endpoints.md))
 - Secret detection & community YAML rules (`internal/rules`, `internal/secrets`, `rules/`): 31 embedded provider/generic rules, custom rules (`--rules`, `~/.config/jsmine/rules/`), RE2-safe validation with `file:line` errors, Shannon entropy & confidence scoring, static JWT inspection (`alg:none`/expiry), AST-concatenated key scanning, SHA-256 dedupe, and default redaction (see [docs/confidence.md](docs/confidence.md) and [docs/writing-rules.md](docs/writing-rules.md))
-- Deterministic output writers (`text` piping `METHOD URL` for endpoints, `json`, `jsonl`, `md`) with default secret redaction and TTY-aware ANSI colors
+- Deterministic output writers (`text` piping `METHOD URL` for endpoints, `json`, `jsonl`, `md`, `sarif`) with default secret redaction and TTY-aware ANSI colors
+- Snapshots & diffing (`internal/store`, `internal/diff`): XDG-aware atomic JSON snapshots (`--save`, `history`, `diff`, `snapshots prune`), SHA-256-only secret storage by default, schema migrations, `first_seen`/`last_seen`, interest ranking, and pipe-friendly new-endpoint output (see [docs/diff.md](docs/diff.md))
 - Structured stderr logging (`log/slog`) keeping stdout strictly for results
 
 Planned:
 - **DOM sinks, feature flags & dependency fingerprinting** — static identification of risky sinks, hidden flags, and bundled libraries
-- **Snapshot diffing & watch mode** — track attack-surface changes over time with optional opt-in notifications
+- **Watch mode & optional notifications** — continuous monitoring with opt-in alerts
 - **Interactive TUI** — optional terminal viewer
 
 ## Installation

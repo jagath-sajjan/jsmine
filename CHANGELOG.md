@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - Unreleased
+
+### Added
+- XDG-aware local JSON snapshot store (`internal/store`) with atomic writes, symlink rejection, SHA-256-only secret storage by default (`--store-secrets` opt-in), schema versioning (`v2`), automatic `v1 -> v2` migration, corruption warnings, `first_seen`/`last_seen` tracking, and pruning.
+- Snapshot diff engine (`internal/diff`) comparing new/removed/changed assets, new/removed endpoints, new params on existing endpoints, new/removed secrets, and severity changes, ranked by interest score with `text`/`json`/`md` formatters and pipe-friendly `--only endpoints`.
+- CLI commands: `jsmine scan --save`, `jsmine diff <target>`, `jsmine history <target>`, `jsmine snapshots prune --keep N`, and `docs/diff.md`.
+
 ## [0.1.0] - Unreleased
 
 ### Added

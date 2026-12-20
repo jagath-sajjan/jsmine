@@ -51,6 +51,7 @@ type Finding struct {
 	ArchivedAt    string     `json:"archived_at,omitempty"`
 	Locations     []Location `json:"locations,omitempty"`
 	FirstSeen     string     `json:"first_seen,omitempty"`
+	LastSeen      string     `json:"last_seen,omitempty"`
 }
 
 // Options configures finding formatting.

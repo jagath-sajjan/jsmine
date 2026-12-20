@@ -38,6 +38,9 @@ typos fail fast.
 | `wayback_limit` | `JSMINE_WAYBACK_LIMIT` | `50` | Maximum historical JS snapshots fetched when `wayback` is enabled (`>= 1`). |
 | `rules_dirs` | `JSMINE_RULES_DIRS` | `[]` | Extra YAML rule directories or files (comma-separated in env var). `~/.config/jsmine/rules/` is also loaded if present. |
 | `save_dir` | `JSMINE_SAVE_DIR` | `""` | Directory to write collected JS assets using safe filenames. |
+| `save` | `JSMINE_SAVE` | `false` | Persist a local snapshot after scanning (see [diff.md](diff.md)). |
+| `store_dir` | `JSMINE_STORE_DIR` | `$XDG_DATA_HOME/jsmine` | Directory for local snapshot JSON files. |
+| `store_secrets` | `JSMINE_STORE_SECRETS` | `false` | Store plaintext secret values in snapshots (default stores SHA-256 hashes only). |
 | `scope_file` | `JSMINE_SCOPE_FILE` | `""` | Path to a scope rules file. |
 | `include_hosts` | `JSMINE_INCLUDE_HOSTS` | `[]` | Extra hosts/scope rules to allow. Env var is comma-separated. |
 | `output` | `JSMINE_OUTPUT` | `""` | Write results to this file instead of `stdout`. |
