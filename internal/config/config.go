@@ -50,6 +50,7 @@ type Config struct {
 	MapsDir           string        `yaml:"maps_dir"`
 	Wayback           bool          `yaml:"wayback"`
 	WaybackLimit      int           `yaml:"wayback_limit"`
+	RulesDirs         []string      `yaml:"rules_dirs"`
 	SaveDir           string        `yaml:"save_dir"`
 	ScopeFile         string        `yaml:"scope_file"`
 	IncludeHosts      []string      `yaml:"include_hosts"`
@@ -84,6 +85,8 @@ type Overrides struct {
 	MapsDir           *string
 	Wayback           *bool
 	WaybackLimit      *int
+	RulesDirs         []string
+	HasRulesDirs      bool
 	SaveDir           *string
 	ScopeFile         *string
 	IncludeHosts      []string
@@ -128,6 +131,7 @@ type fileConfig struct {
 	MapsDir           *string   `yaml:"maps_dir"`
 	Wayback           *bool     `yaml:"wayback"`
 	WaybackLimit      *int      `yaml:"wayback_limit"`
+	RulesDirs         *[]string `yaml:"rules_dirs"`
 	SaveDir           *string   `yaml:"save_dir"`
 	ScopeFile         *string   `yaml:"scope_file"`
 	IncludeHosts      *[]string `yaml:"include_hosts"`
@@ -299,6 +303,9 @@ func applyFile(cfg *Config, path string) error {
 	if fc.WaybackLimit != nil {
 		cfg.WaybackLimit = *fc.WaybackLimit
 	}
+	if fc.RulesDirs != nil {
+		cfg.RulesDirs = append([]string(nil), (*fc.RulesDirs)...)
+	}
 	if fc.SaveDir != nil {
 		cfg.SaveDir = *fc.SaveDir
 	}
@@ -463,6 +470,9 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		}
 		cfg.WaybackLimit = n
 	}
+	if v, ok := lookup("JSMINE_RULES_DIRS"); ok && strings.TrimSpace(v) != "" {
+		cfg.RulesDirs = splitTrimNonEmpty(v, ",")
+	}
 	if v, ok := lookup("JSMINE_SAVE_DIR"); ok {
 		cfg.SaveDir = v
 	}
@@ -567,6 +577,9 @@ func applyFlags(cfg *Config, f Overrides) {
 	}
 	if f.WaybackLimit != nil {
 		cfg.WaybackLimit = *f.WaybackLimit
+	}
+	if f.HasRulesDirs {
+		cfg.RulesDirs = append([]string(nil), f.RulesDirs...)
 	}
 	if f.SaveDir != nil {
 		cfg.SaveDir = *f.SaveDir

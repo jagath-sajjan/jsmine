@@ -1,0 +1,133 @@
+rules:
+  - id: stripe-secret-key
+    name: Stripe Live Secret Key
+    type: secret
+    severity: critical
+    confidence: 95
+    description: Matches Stripe live secret API keys (sk_live_...). Exposing this key grants full API access to the Stripe account.
+    references:
+      - https://stripe.com/docs/keys
+    patterns:
+      - regex: '\b(sk_live_[0-9a-zA-Z]{24,})\b'
+        group: 1
+        keywords: [sk_live_]
+    entropy: 3.5
+    tags: [stripe, payments]
+
+  - id: stripe-restricted-key
+    name: Stripe Live Restricted Key
+    type: secret
+    severity: high
+    confidence: 92
+    description: Matches Stripe live restricted API keys (rk_live_...). Impact depends on the key's granted permissions.
+    references:
+      - https://stripe.com/docs/keys
+    patterns:
+      - regex: '\b(rk_live_[0-9a-zA-Z]{24,})\b'
+        group: 1
+        keywords: [rk_live_]
+    entropy: 3.5
+    tags: [stripe, payments]
+
+  - id: stripe-publishable-key
+    name: Stripe Publishable Key
+    type: secret
+    severity: info
+    confidence: 90
+    description: Publishable Stripe key (pk_live_...). Low-risk by design for browser checkout flows; recorded for inventory only.
+    references:
+      - https://stripe.com/docs/keys
+    patterns:
+      - regex: '\b(pk_live_[0-9a-zA-Z]{24,})\b'
+        group: 1
+        keywords: [pk_live_]
+    tags: [stripe, public-key]
+
+  - id: twilio-account-sid
+    name: Twilio Account SID
+    type: secret
+    severity: low
+    confidence: 80
+    description: Matches Twilio Account SIDs (AC...). Typically requires a matching auth token or API key secret to abuse.
+    references:
+      - https://www.twilio.com/docs/glossary/what-is-a-sid
+    patterns:
+      - regex: '\b(AC[0-9a-f]{32})\b'
+        group: 1
+        keywords: [AC]
+    entropy: 3.2
+    tags: [twilio, comms]
+
+  - id: twilio-api-key
+    name: Twilio API Key SID
+    type: secret
+    severity: high
+    confidence: 82
+    description: Matches Twilio API Key SIDs (SK...). Pairs with an API key secret for account access.
+    references:
+      - https://www.twilio.com/docs/iam/api-keys
+    patterns:
+      - regex: '\b(SK[0-9a-f]{32})\b'
+        group: 1
+        keywords: [SK]
+    entropy: 3.2
+    tags: [twilio, comms]
+
+  - id: sendgrid-api-key
+    name: SendGrid API Key
+    type: secret
+    severity: high
+    confidence: 94
+    description: Matches SendGrid API keys (SG.<22>.<43>).
+    references:
+      - https://docs.sendgrid.com/ui/account-and-settings/api-keys
+    patterns:
+      - regex: '\b(SG\.[0-9A-Za-z\-_]{22}\.[0-9A-Za-z\-_]{43})\b'
+        group: 1
+        keywords: [SG.]
+    entropy: 4.0
+    tags: [sendgrid, email]
+
+  - id: mailgun-api-key
+    name: Mailgun API Key
+    type: secret
+    severity: high
+    confidence: 88
+    description: Matches legacy Mailgun API keys (key-<32 hex>).
+    references:
+      - https://documentation.mailgun.com/docs/mailgun/api-reference/
+    patterns:
+      - regex: '\b(key-[0-9a-fA-F]{32})\b'
+        group: 1
+        keywords: [key-]
+    entropy: 3.2
+    tags: [mailgun, email]
+
+  - id: slack-token
+    name: Slack API Token
+    type: secret
+    severity: high
+    confidence: 94
+    description: Matches Slack bot, user, app, or workspace tokens (xoxb-, xoxp-, xoxa-, xoxr-, xoxs-, xapp-).
+    references:
+      - https://api.slack.com/authentication/token-types
+    patterns:
+      - regex: '\b((?:xox[baprs]|xapp)-[0-9A-Za-z\-]{20,})\b'
+        group: 1
+        keywords: [xox, xapp-]
+    entropy: 3.2
+    tags: [slack, comms]
+
+  - id: slack-webhook
+    name: Slack Incoming Webhook URL
+    type: secret
+    severity: high
+    confidence: 95
+    description: Matches Slack incoming webhook URLs that allow posting messages directly to a workspace channel.
+    references:
+      - https://api.slack.com/messaging/webhooks
+    patterns:
+      - regex: '(https://hooks\.slack\.com/services/T[A-Z0-9]{8,}/B[A-Z0-9]{8,}/[A-Za-z0-9]{20,})'
+        group: 1
+        keywords: [hooks.slack.com]
+    tags: [slack, webhook]

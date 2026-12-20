@@ -1,0 +1,143 @@
+rules:
+  - id: aws-access-key-id
+    name: AWS Access Key ID
+    type: secret
+    severity: high
+    confidence: 88
+    description: Matches AWS IAM/STS access key IDs (AKIA/ASIA/AIDA/AROA). ASIA keys are temporary STS credentials; verify whether paired with a secret key.
+    references:
+      - https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html
+    patterns:
+      - regex: '\b((?:AKIA|ASIA|AIDA|AROA|ABIA|ACCA)[0-9A-Z]{16})\b'
+        group: 1
+        keywords: [AKIA, ASIA, AIDA, AROA, ABIA, ACCA]
+    entropy: 3.0
+    tags: [aws, cloud, key]
+
+  - id: aws-secret-access-key
+    name: AWS Secret Access Key
+    type: secret
+    severity: critical
+    confidence: 82
+    description: Matches potential 40-character AWS secret access keys near AWS secret-related identifiers.
+    references:
+      - https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html
+    patterns:
+      - regex: '(?i)(?:aws[_-]?secret[_-]?(?:access[_-]?)?key|secret[_-]?access[_-]?key)["'']?\s*[:=]\s*["'']([A-Za-z0-9/+=]{40})["'']'
+        group: 1
+        keywords: [secret]
+    entropy: 4.0
+    tags: [aws, cloud, secret]
+
+  - id: google-api-key
+    name: Google API Key
+    type: secret
+    severity: medium
+    confidence: 80
+    description: Matches Google API keys (AIza...). Often intended for client-side use, so impact depends on whether HTTP referrer and API restrictions are configured.
+    references:
+      - https://cloud.google.com/docs/authentication/api-keys
+    patterns:
+      - regex: '\b(AIza[0-9A-Za-z\-_]{35})\b'
+        group: 1
+        keywords: [AIza]
+    entropy: 3.5
+    tags: [google, gcp, api-key]
+
+  - id: google-oauth-client-id
+    name: Google OAuth Client ID
+    type: secret
+    severity: info
+    confidence: 85
+    description: Public OAuth client identifier (low-risk by design in browser apps). Recorded for recon and redirect-URI testing.
+    references:
+      - https://developers.google.com/identity/protocols/oauth2
+    patterns:
+      - regex: '\b([0-9]+-[0-9A-Za-z_]{16,}\.apps\.googleusercontent\.com)\b'
+        group: 1
+        keywords: [googleusercontent.com]
+    tags: [google, oauth, public-id]
+
+  - id: google-service-account
+    name: Google Service Account Marker
+    type: secret
+    severity: critical
+    confidence: 92
+    description: Detects embedded GCP service account JSON markers alongside private key material.
+    references:
+      - https://cloud.google.com/iam/docs/service-account-creds
+    patterns:
+      - regex: '("type"\s*:\s*"service_account"[\s\S]{0,600}"private_key"\s*:\s*"-----BEGIN)'
+        group: 1
+        keywords: [service_account, private_key]
+    tags: [google, gcp, service-account]
+
+  - id: firebase-config
+    name: Firebase Client Config
+    type: secret
+    severity: info
+    confidence: 80
+    description: Detects Firebase client configuration blocks. Client config values are public by design; verify Firestore/RTDB/Storage security rules instead.
+    references:
+      - https://firebase.google.com/docs/projects/learn-more
+    patterns:
+      - regex: '(?i)(authDomain["'']?\s*[:=]\s*["''][a-z0-9-]+\.firebaseapp\.com["''])'
+        group: 1
+        keywords: [firebaseapp.com]
+    tags: [firebase, google, public-config]
+
+  - id: firebase-database-url
+    name: Firebase Realtime Database URL
+    type: secret
+    severity: low
+    confidence: 82
+    description: Identifies Firebase Realtime Database URLs that may allow unauthenticated read/write if rules are misconfigured.
+    references:
+      - https://firebase.google.com/docs/database/security
+    patterns:
+      - regex: '(https://[a-z0-9-]+\.(?:firebaseio\.com|[a-z0-9-]+\.firebasedatabase\.app))'
+        group: 1
+        keywords: [firebaseio.com, firebasedatabase.app]
+    tags: [firebase, database]
+
+  - id: azure-storage-conn-string
+    name: Azure Storage Connection String
+    type: secret
+    severity: high
+    confidence: 90
+    description: Matches Azure Storage connection strings containing AccountKey material.
+    references:
+      - https://learn.microsoft.com/en-us/azure/storage/common/storage-configure-connection-string
+    patterns:
+      - regex: '(DefaultEndpointsProtocol=https?;AccountName=[^;''"\s]+;AccountKey=[A-Za-z0-9+/=]{20,})'
+        group: 1
+        keywords: [AccountKey=]
+    tags: [azure, cloud, storage]
+
+  - id: supabase-url
+    name: Supabase Project URL
+    type: secret
+    severity: info
+    confidence: 82
+    description: Identifies Supabase project endpoints (public URL by design). Check row-level security policies and whether a service_role key is exposed.
+    references:
+      - https://supabase.com/docs/guides/api/api-keys
+    patterns:
+      - regex: '(https://[a-z0-9]{10,32}\.supabase\.co)\b'
+        group: 1
+        keywords: [supabase.co]
+    tags: [supabase, public-id]
+
+  - id: supabase-service-role-key
+    name: Supabase Service Role Key Marker
+    type: secret
+    severity: critical
+    confidence: 85
+    description: Detects JWT-like keys assigned to Supabase service_role identifiers, which bypass row-level security.
+    references:
+      - https://supabase.com/docs/guides/api/api-keys
+    patterns:
+      - regex: '(?i)(?:supabase[_-]?service[_-]?role(?:[_-]?key)?|service_role_key)["'']?\s*[:=]\s*["''](eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)["'']'
+        group: 1
+        keywords: [service_role, eyJ]
+    tags: [supabase, key, critical]

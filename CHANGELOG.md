@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- YAML community rules engine (`internal/rules`, `rules/embed.go`) with strict unknown-field validation and `file:line` error reporting, embedded defaults plus `~/.config/jsmine/rules/` and `--rules <dir>` loading, and `jsmine rules list|validate|test` subcommands.
+- 31 built-in provider-specific and generic secret rules across `rules/{cloud,payments_comms,vcs_saas,generic}.yaml` (AWS, Google, Firebase, Azure, Supabase, Stripe, Twilio, SendGrid, Mailgun, Slack, GitHub, GitLab, Mapbox, Algolia, Sentry, Cloudinary, Okta/Auth0, JWT, private keys, basic auth URLs, generic high-entropy assignments).
+- Secret scanner (`internal/secrets`) scanning both raw text and AST-folded concatenations/templates, Shannon entropy gating, confidence scoring model, static JWT header/payload inspection (`alg:none` and expiry, never verified), SHA-256 value deduplication, and default redaction.
+- Contributor and scoring guides (`docs/confidence.md`, `docs/writing-rules.md`) and `good first issue` notes in `CONTRIBUTING.md`.
 - Safe JavaScript AST wrapper (`internal/jsast`) over `goja/parser` with size/depth/timeout limits, panic recovery, tolerant fallback tokenizer, and single-file constant/object/template resolver.
 - AST-based endpoint & parameter extractor (`internal/endpoints`) covering `fetch`, `axios`, XHR (including minified receivers), jQuery, `sendBeacon`, `WebSocket`, `EventSource`, `import()`, `ky`, `superagent`, `got`, GraphQL operations, React/Vue/Angular/Express routes, and plain string heuristics with base URL resolution, noise filtering, and global deduplication.
 - Endpoint metadata fields (`method`, `resolved_url`, `params`, `headers`, `extraction`, `locations`) in `internal/output` and `METHOD URL` text pipe format.

@@ -53,19 +53,24 @@ make build
 - Use RE2-compatible Go regular expressions only (`regexp`).
 - Write table-driven tests using synthetic or clearly fake fixtures only (for example, `AKIAIOSFODNN7EXAMPLE`). Never commit real credentials, private code, or real target data.
 
-## Contributing YAML Rules (Stub)
+## Contributing YAML Rules
 
-The YAML community rule format will live under `rules/` and be documented in
-`docs/rules.md` once the rule engine is implemented.
+YAML community rules live under `rules/`. See [docs/writing-rules.md](docs/writing-rules.md)
+for the complete schema, RE2 guidelines, and local testing commands
+(`jsmine rules validate` / `jsmine rules test`).
 
-When that lands, rule submissions will require:
+**Good first issue ideas:**
 
-- RE2-safe regular expressions (no backtracking constructs).
-- A clear description, severity, and expected false-positive notes.
-- Synthetic positive and negative test cases.
+- Adding a new provider secret rule (with synthetic positive and negative test cases)
+- Tightening allowlists or false-positive filters on existing rules
+- Documenting low-risk/publishable key behavior for specific SaaS providers
+
+Rule submissions require:
+
+- RE2-safe regular expressions (no backtracking constructs or lookarounds).
+- A clear description, honest severity, and false-positive notes.
+- Synthetic positive and negative test cases (never real credentials).
 - No live validation endpoints.
-
-Until then, feel free to propose rules using the Rule Request issue template.
 
 ## Commit Messages
 

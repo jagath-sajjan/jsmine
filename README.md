@@ -6,14 +6,14 @@ Static JavaScript attack-surface miner for bug bounty hunters and red/purple tea
 
 ## Status
 
-`jsmine` is currently in early development (Phase 5: AST-based endpoint & parameter extraction). `scan` collects JS assets, discovers lazy chunks, optionally queries Wayback (`--wayback`), recovers v3 source maps, fingerprints frameworks, and extracts endpoints/params/headers using `goja/parser` AST analysis with tolerant fallback.
+`jsmine` is currently in early development (Phase 6: secret detection & community YAML rules). `scan` collects JS assets, discovers lazy chunks, optionally queries Wayback (`--wayback`), recovers v3 source maps, fingerprints frameworks, extracts AST-based endpoints/params, and scans secrets using 31 built-in + custom YAML rules with confidence scoring and default redaction.
 
 ## Features
 
 Implemented:
 
 - Single static binary (`CGO_ENABLED=0`) with build metadata injection (`jsmine version`)
-- Cobra CLI (`scan`, `version`, `rules` stub, `completion`) with authorized-testing notice and strict exit codes (`0`, `1`, `2`, `3`)
+- Cobra CLI (`scan`, `version`, `rules list|validate|test`, `completion`) with authorized-testing notice and strict exit codes (`0`, `1`, `2`, `3`)
 - Zero-config YAML configuration (`./jsmine.yaml`, `~/.config/jsmine/config.yaml`) and `JSMINE_*` environment variable precedence
 - Scope gate (`internal/scope`) supporting exact hosts, `*.example.com` wildcards, `!` negations, path prefixes, IDNA/punycode normalization, and adversarial host/IP rejection
 - Central hostile-content safety limits (`internal/limits`)
@@ -22,13 +22,12 @@ Implemented:
 - Hidden & historical JS discovery (`internal/chunks`, `internal/wayback`): AST-assisted webpack/Vite/Next/Parcel/esbuild chunk reconstruction with fallback, framework fingerprinting (React/Next/Vue/Nuxt/Angular/Svelte), and opt-in Wayback CDX discovery (`--wayback`, `--wayback-limit`)
 - Source map recovery (`internal/sourcemap`) detecting headers, `sourceMappingURL` (including `data:` URIs), and `.map` probes; parsing v3 & indexed maps; path-traversal/symlink-safe tree reconstruction under `--maps-dir`; re-injecting recovered sources (`from_sourcemap`); and emitting exposure + `node_modules`/internal-path/redacted dev-username intel (see [docs/sourcemaps.md](docs/sourcemaps.md))
 - AST-based endpoint & parameter extraction (`internal/jsast`, `internal/endpoints`) with constant folding, fallback tokenizer, `fetch`/`axios`/XHR/jQuery/`sendBeacon`/`WebSocket`/`EventSource`/`ky`/`superagent`/`got`/GraphQL/router extractors, base URL resolution, noise filtering, and global deduplication (see [docs/endpoints.md](docs/endpoints.md))
+- Secret detection & community YAML rules (`internal/rules`, `internal/secrets`, `rules/`): 31 embedded provider/generic rules, custom rules (`--rules`, `~/.config/jsmine/rules/`), RE2-safe validation with `file:line` errors, Shannon entropy & confidence scoring, static JWT inspection (`alg:none`/expiry), AST-concatenated key scanning, SHA-256 dedupe, and default redaction (see [docs/confidence.md](docs/confidence.md) and [docs/writing-rules.md](docs/writing-rules.md))
 - Deterministic output writers (`text` piping `METHOD URL` for endpoints, `json`, `jsonl`, `md`) with default secret redaction and TTY-aware ANSI colors
 - Structured stderr logging (`log/slog`) keeping stdout strictly for results
 
 Planned:
-- **Secret detection** — RE2-safe patterns, entropy/context scoring, and default redaction (`--no-redact` to disable)
 - **DOM sinks, feature flags & dependency fingerprinting** — static identification of risky sinks, hidden flags, and bundled libraries
-- **YAML community rules** — extensible, RE2-safe rule engine
 - **Snapshot diffing & watch mode** — track attack-surface changes over time with optional opt-in notifications
 - **Interactive TUI** — optional terminal viewer
 

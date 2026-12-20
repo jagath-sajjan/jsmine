@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -19,7 +20,9 @@ import (
 	"github.com/jagath-sajjan/jsmine/internal/endpoints"
 	"github.com/jagath-sajjan/jsmine/internal/fetch"
 	"github.com/jagath-sajjan/jsmine/internal/output"
+	"github.com/jagath-sajjan/jsmine/internal/rules"
 	"github.com/jagath-sajjan/jsmine/internal/scope"
+	"github.com/jagath-sajjan/jsmine/internal/secrets"
 	"github.com/jagath-sajjan/jsmine/internal/sourcemap"
 	"github.com/jagath-sajjan/jsmine/internal/wayback"
 )
@@ -216,6 +219,17 @@ func (s collectScanner) Scan(ctx context.Context, req ScanRequest) ([]output.Fin
 		}
 		req.Logger.Info("endpoint extraction complete", "endpoints", len(epRes.Endpoints))
 		findings = append(findings, endpoints.ToFindings(epRes.Endpoints)...)
+
+		ruleList, err := rules.LoadAll(req.Config.RulesDirs)
+		if err != nil {
+			return nil, fmt.Errorf("load rules: %w", err)
+		}
+		secRes, err := secrets.Scan(ctx, collected.Assets, ruleList, secrets.Options{Limits: req.Config.Limits})
+		if err != nil {
+			return nil, fmt.Errorf("scan secrets: %w", err)
+		}
+		req.Logger.Info("secret scan complete", "rules", len(ruleList), "findings", len(secRes.Findings))
+		findings = append(findings, secrets.ToOutputFindings(secRes.Findings)...)
 	}
 	return findings, nil
 }
@@ -346,6 +360,7 @@ type scanFlags struct {
 	mapsDir           string
 	wayback           bool
 	waybackLimit      int
+	rulesDirs         []string
 	saveDir           string
 	outputPath        string
 	format            string
@@ -393,6 +408,7 @@ func newScanCommand(opts Options) *cobra.Command {
 	f.StringVar(&sf.mapsDir, "maps-dir", "", "Output directory for recovered source map trees (default ./jsmine-out/<host>/sources/)")
 	f.BoolVar(&sf.wayback, "wayback", false, "Query Wayback CDX API for historical JS (explicit web.archive.org opt-in)")
 	f.IntVar(&sf.waybackLimit, "wayback-limit", config.DefaultWaybackLimit, "Maximum historical JS snapshots to fetch from Wayback")
+	f.StringArrayVar(&sf.rulesDirs, "rules", nil, "Additional YAML rules directory or file (repeatable)")
 	f.StringVar(&sf.saveDir, "save-dir", "", "Save collected JS assets to this directory using safe filenames")
 	f.StringVarP(&sf.outputPath, "output", "o", "", "Write results to file instead of stdout")
 	f.StringVarP(&sf.format, "format", "f", config.DefaultFormat, "Output format: text|json|jsonl|md")
@@ -551,6 +567,10 @@ func buildOverrides(cmd *cobra.Command, sf *scanFlags) config.Overrides {
 		v := sf.waybackLimit
 		ov.WaybackLimit = &v
 	}
+	if flags.Changed("rules") {
+		ov.RulesDirs = sf.rulesDirs
+		ov.HasRulesDirs = true
+	}
 	if flags.Changed("save-dir") {
 		v := sf.saveDir
 		ov.SaveDir = &v
@@ -676,18 +696,127 @@ func newVersionCommand(opts Options) *cobra.Command {
 }
 
 func newRulesCommand(opts Options) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "rules",
-		Short: "Inspect and validate YAML detection rules (planned)",
+		Short: "List, validate, and test YAML detection rules",
+		RunE: func(_ *cobra.Command, _ []string) error {
+			return usageErr(errors.New("rules subcommand requires one of: list, validate, test"))
+		},
+	}
+
+	var listDirs []string
+	var listFormat string
+	listCmd := &cobra.Command{
+		Use:   "list",
+		Short: "List loaded built-in and custom rules",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			_, err := fmt.Fprintln(opts.Stderr, "jsmine: YAML rules engine is not implemented yet (planned for a later phase)")
+			list, err := rules.LoadAll(listDirs)
 			if err != nil {
+				return runtimeErr(err)
+			}
+			switch strings.ToLower(strings.TrimSpace(listFormat)) {
+			case "json":
+				enc := json.NewEncoder(opts.Stdout)
+				enc.SetEscapeHTML(false)
+				enc.SetIndent("", "  ")
+				if err := enc.Encode(list); err != nil {
+					return runtimeErr(err)
+				}
+			case "", "text":
+				for _, r := range list {
+					if _, err := fmt.Fprintf(opts.Stdout, "%-28s %-8s %-8s conf=%-3d %s\n", r.ID, r.Type, r.Severity, r.Confidence, r.Name); err != nil {
+						return runtimeErr(err)
+					}
+				}
+			default:
+				return usageErr(fmt.Errorf("invalid format %q (use text or json)", listFormat))
+			}
+			return nil
+		},
+	}
+	listCmd.Flags().StringArrayVar(&listDirs, "rules", nil, "Additional YAML rules directory or file (repeatable)")
+	listCmd.Flags().StringVarP(&listFormat, "format", "f", "text", "Output format: text|json")
+
+	validateCmd := &cobra.Command{
+		Use:   "validate <path>",
+		Short: "Strictly validate a YAML rule file or directory",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			list, err := rules.LoadPath(args[0])
+			if err != nil {
+				return usageErr(err)
+			}
+			if _, err := fmt.Fprintf(opts.Stdout, "ok: %d valid rule(s) in %s\n", len(list), args[0]); err != nil {
 				return runtimeErr(err)
 			}
 			return nil
 		},
 	}
+
+	var testDirs []string
+	var testNoRedact bool
+	testCmd := &cobra.Command{
+		Use:   "test <rule-id-or-file> <sample-or-file>",
+		Short: "Test a rule against a literal sample string or file",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(_ *cobra.Command, args []string) error {
+			ruleArg, sampleArg := args[0], args[1]
+			var targetRule rules.Rule
+			if info, err := os.Stat(ruleArg); err == nil && !info.IsDir() {
+				loaded, lerr := rules.LoadFile(ruleArg)
+				if lerr != nil {
+					return usageErr(lerr)
+				}
+				targetRule = loaded[0]
+			} else {
+				all, lerr := rules.LoadAll(testDirs)
+				if lerr != nil {
+					return runtimeErr(lerr)
+				}
+				found, ferr := rules.FindByID(all, ruleArg)
+				if ferr != nil {
+					return usageErr(ferr)
+				}
+				targetRule = found
+			}
+
+			sample := sampleArg
+			sourceName := "sample"
+			if info, err := os.Stat(sampleArg); err == nil && !info.IsDir() {
+				data, rerr := os.ReadFile(sampleArg)
+				if rerr != nil {
+					return runtimeErr(fmt.Errorf("read sample %q: %w", sampleArg, rerr))
+				}
+				sample = string(data)
+				sourceName = sampleArg
+			}
+
+			matches := secrets.ScanSample(targetRule, sourceName, sample)
+			if len(matches) == 0 {
+				if _, err := fmt.Fprintf(opts.Stdout, "no matches for rule %q\n", targetRule.ID); err != nil {
+					return runtimeErr(err)
+				}
+				return nil
+			}
+			for _, m := range matches {
+				display := m.Value
+				if !testNoRedact && targetRule.Type == rules.TypeSecret {
+					display = output.Redact(display)
+				}
+				if _, err := fmt.Fprintf(opts.Stdout, "MATCH %s [%s] conf=%d entropy=%.2f value=%q line=%d:%d\n",
+					m.RuleID, strings.ToUpper(m.Severity), m.Confidence, m.Entropy, display, m.Line, m.Column); err != nil {
+					return runtimeErr(err)
+				}
+			}
+			return nil
+		},
+	}
+	testCmd.Flags().StringArrayVar(&testDirs, "rules", nil, "Additional YAML rules directory or file (repeatable)")
+	testCmd.Flags().BoolVar(&testNoRedact, "no-redact", false, "Print full matched secret values")
+
+	cmd.AddCommand(listCmd, validateCmd, testCmd)
+	return cmd
 }
 
 func newCompletionCommand(opts Options) *cobra.Command {

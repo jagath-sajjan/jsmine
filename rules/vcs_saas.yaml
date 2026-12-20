@@ -1,0 +1,113 @@
+rules:
+  - id: github-token
+    name: GitHub Access Token
+    type: secret
+    severity: critical
+    confidence: 96
+    description: Matches GitHub classic, OAuth, server-to-server, user-to-server, refresh, and fine-grained personal access tokens.
+    references:
+      - https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
+    patterns:
+      - regex: '\b((?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{30,})\b'
+        group: 1
+        keywords: [ghp_, gho_, ghu_, ghs_, ghr_, github_pat_]
+    entropy: 3.5
+    tags: [github, vcs]
+
+  - id: gitlab-token
+    name: GitLab Access Token
+    type: secret
+    severity: critical
+    confidence: 95
+    description: Matches GitLab personal access tokens (glpat-) and OAuth application secrets (gloas-).
+    references:
+      - https://docs.gitlab.com/ee/security/tokens/
+    patterns:
+      - regex: '\b((?:glpat|gloas)-[A-Za-z0-9\-_]{20,})\b'
+        group: 1
+        keywords: [glpat-, gloas-]
+    entropy: 3.4
+    tags: [gitlab, vcs]
+
+  - id: mapbox-public-token
+    name: Mapbox Public Token
+    type: secret
+    severity: info
+    confidence: 88
+    description: Mapbox public token (pk.eyJ...). Low-risk by design for browser maps; verify URL referrer restrictions.
+    references:
+      - https://docs.mapbox.com/help/glossary/access-token/
+    patterns:
+      - regex: '\b(pk\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,})\b'
+        group: 1
+        keywords: [pk.eyJ]
+    tags: [mapbox, public-key]
+
+  - id: mapbox-secret-token
+    name: Mapbox Secret Token
+    type: secret
+    severity: high
+    confidence: 92
+    description: Matches Mapbox secret access tokens (sk.eyJ...). Secret tokens must never ship to client-side JS.
+    references:
+      - https://docs.mapbox.com/help/glossary/access-token/
+    patterns:
+      - regex: '\b(sk\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,})\b'
+        group: 1
+        keywords: [sk.eyJ]
+    tags: [mapbox, secret]
+
+  - id: algolia-api-key
+    name: Algolia API Key
+    type: secret
+    severity: medium
+    confidence: 75
+    description: Matches 32-hex Algolia keys near algolia identifiers. Search-only keys are low-risk by design; admin keys are critical.
+    references:
+      - https://www.algolia.com/doc/guides/security/api-keys/
+    patterns:
+      - regex: '(?i)algolia[\s\S]{0,60}["'']([0-9a-f]{32})["'']'
+        group: 1
+        keywords: [algolia]
+    entropy: 3.2
+    tags: [algolia, search]
+
+  - id: sentry-dsn
+    name: Sentry DSN
+    type: secret
+    severity: low
+    confidence: 88
+    description: Sentry Data Source Name (public client ingestion URL by design). May allow event spam if unrestricted.
+    references:
+      - https://docs.sentry.io/concepts/key-terms/dsn-explainer/
+    patterns:
+      - regex: '(https://[0-9a-f]{32}@[a-z0-9.-]*sentry\.io/[0-9]+)'
+        group: 1
+        keywords: [sentry.io]
+    tags: [sentry, public-config]
+
+  - id: cloudinary-url
+    name: Cloudinary Credentials URL
+    type: secret
+    severity: high
+    confidence: 92
+    description: Matches Cloudinary URLs embedding API key and secret credentials.
+    references:
+      - https://cloudinary.com/documentation/how_to_integrate_cloudinary
+    patterns:
+      - regex: '(cloudinary://[0-9]{10,20}:[A-Za-z0-9_\-]{16,}@[A-Za-z0-9_\-]+)'
+        group: 1
+        keywords: ["cloudinary://"]
+    tags: [cloudinary, media]
+
+  - id: okta-auth0-identifier
+    name: Okta / Auth0 Tenant Identifier
+    type: secret
+    severity: info
+    confidence: 78
+    description: Public Okta or Auth0 tenant domain (low-risk by design). Useful for SSO/OAuth recon.
+    patterns:
+      - regex: '(https://[a-z0-9-]+\.(?:okta\.com|oktapreview\.com|auth0\.com))\b'
+        group: 1
+        keywords: [okta.com, oktapreview.com, auth0.com]
+    tags: [okta, auth0, identity, public-id]

@@ -79,10 +79,23 @@ func TestExecuteCommands(t *testing.T) {
 			wantStderrPart: "subcommand is required",
 		},
 		{
-			name:           "rules stub runs cleanly",
-			args:           []string{"rules"},
-			wantCode:       ExitOK,
-			wantStderrPart: "not implemented yet",
+			name:       "rules list prints built-in rules",
+			args:       []string{"rules", "list"},
+			wantCode:   ExitOK,
+			wantStdout: "aws-access-key-id",
+		},
+		{
+			name:        "rules test matches aws example key redacted",
+			args:        []string{"rules", "test", "aws-access-key-id", "AKIAIOSFODNN7EXAMPLE"},
+			wantCode:    ExitOK,
+			wantStdout:  "AKIA...MPLE",
+			notInStdout: "AKIAIOSFODNN7EXAMPLE",
+		},
+		{
+			name:       "rules validate succeeds on rules dir",
+			args:       []string{"rules", "validate", filepath.Join("..", "..", "rules")},
+			wantCode:   ExitOK,
+			wantStdout: "ok:",
 		},
 		{
 			name:       "completion bash",

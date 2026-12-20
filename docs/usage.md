@@ -9,7 +9,9 @@
 | --- | --- |
 | `jsmine scan` | Scan target URLs for JavaScript attack surface (currently uses a stub collector in Phase 1). |
 | `jsmine version` | Print version, commit, and build date. |
-| `jsmine rules` | Inspect and validate YAML rules (stub; planned for a later phase). |
+| `jsmine rules list` | List built-in and custom YAML rules (`--rules`, `-f text\|json`). |
+| `jsmine rules validate <path>` | Strictly validate a YAML rule file or directory with `file:line` errors. |
+| `jsmine rules test <rule> <sample>` | Test a rule ID or file against a sample string or file (redacted by default). |
 | `jsmine completion [bash\|zsh\|fish\|powershell]` | Generate shell completion scripts. |
 
 ## Targets & Piping
@@ -57,6 +59,7 @@ jsmine scan -l targets.txt -f md -o report.md
     --maps-dir string       Output directory for recovered source maps (default ./jsmine-out/<host>/sources/)
     --wayback               Query Wayback CDX API for historical JS (explicit web.archive.org opt-in)
     --wayback-limit int     Max historical JS snapshots from Wayback (default 50)
+    --rules strings         Additional YAML rules directory or file (repeatable)
     --save-dir string       Save collected JS assets to directory (safe filenames)
 -o, --output string         Write results to file instead of stdout
 -f, --format string         Output format: text|json|jsonl|md (default "text")

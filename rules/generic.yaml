@@ -1,0 +1,62 @@
+rules:
+  - id: jwt-token
+    name: JSON Web Token (JWT)
+    type: secret
+    severity: medium
+    confidence: 78
+    description: Detects hardcoded JWT strings. Header and payload are decoded statically (never verified) to inspect alg:none and expiration claims.
+    references:
+      - https://datatracker.ietf.org/doc/html/rfc7519
+    patterns:
+      - regex: '\b(eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*)\b'
+        group: 1
+        keywords: [eyJ]
+    tags: [jwt, auth]
+
+  - id: private-key-block
+    name: Private Key Block
+    type: secret
+    severity: critical
+    confidence: 98
+    description: Matches PEM-encoded private key headers embedded in JavaScript bundles or source maps.
+    references:
+      - https://datatracker.ietf.org/doc/html/rfc7468
+    patterns:
+      - regex: '(-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----)'
+        group: 1
+        keywords: [PRIVATE KEY-----]
+    tags: [private-key, crypto]
+
+  - id: basic-auth-url
+    name: Basic Auth Credentials in URL
+    type: secret
+    severity: high
+    confidence: 85
+    description: Matches HTTP(S) URLs containing embedded username:password authority credentials.
+    patterns:
+      - regex: '(https?://[A-Za-z0-9._%\-]+:[A-Za-z0-9._~%\-!$&''()*+,;=]+@[A-Za-z0-9.-]+(?::\d+)?(?:/[^\s"'']*)?)'
+        group: 1
+        keywords: ["http://", "https://"]
+    allowlist:
+      stopwords:
+        - "user:pass@"
+        - "username:password@"
+        - "example.com"
+    tags: [auth, url]
+
+  - id: generic-secret-assignment
+    name: Generic Secret Assignment
+    type: secret
+    severity: medium
+    confidence: 62
+    description: Matches assignments to api_key, secret, token, or password identifiers with high-entropy string values.
+    patterns:
+      - regex: '(?i)\b(?:api[_-]?key|client[_-]?secret|auth[_-]?token|access[_-]?token|app[_-]?secret|password|passwd|secret[_-]?key)\b["'']?\s*[:=]\s*["'']([A-Za-z0-9_\-./+=]{16,120})["'']'
+        group: 1
+        keywords: [key, secret, token, pass]
+    entropy: 3.5
+    allowlist:
+      regexes:
+        - '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        - '^(?:https?|wss?)://'
+    tags: [generic, heuristic]
