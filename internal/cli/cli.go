@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/jagath-sajjan/jsmine/internal/config"
 	"github.com/jagath-sajjan/jsmine/internal/fetch"
 	"github.com/jagath-sajjan/jsmine/internal/output"
+	"github.com/jagath-sajjan/jsmine/internal/params"
 	"github.com/jagath-sajjan/jsmine/internal/rules"
 	"github.com/jagath-sajjan/jsmine/internal/scope"
 	"github.com/jagath-sajjan/jsmine/internal/secrets"
@@ -417,6 +419,9 @@ type scanFlags struct {
 	saveSnapshot      bool
 	storeDir          string
 	storeSecrets      bool
+	exportFormat      string
+	exportFile        string
+	wordlistFile      string
 	outputPath        string
 	format            string
 	only              []string
@@ -471,6 +476,9 @@ func newScanCommand(opts Options) *cobra.Command {
 	f.StringVar(&sf.storeDir, "store-dir", "", "Snapshot store directory (default: $XDG_DATA_HOME/jsmine)")
 	f.BoolVar(&sf.storeSecrets, "store-secrets", false, "Persist plaintext secret values in snapshots (default stores SHA-256 hashes only)")
 	f.StringVarP(&sf.outputPath, "output", "o", "", "Write results to file instead of stdout")
+	f.StringVar(&sf.exportFormat, "export", "", "Export testing assets: openapi|postman|burp|ffuf|curl")
+	f.StringVar(&sf.exportFile, "export-file", "", "Write --export output to file (defaults to stdout)")
+	f.StringVar(&sf.wordlistFile, "wordlist", "", "Write frequency-sorted parameter wordlist to file ('-' for stdout)")
 	f.StringVarP(&sf.format, "format", "f", config.DefaultFormat, "Output format: text|json|jsonl|md|sarif")
 	f.StringSliceVar(&sf.only, "only", nil, "Limit output to finding types (e.g. endpoints,secrets,sourcemaps)")
 	f.StringSliceVar(&sf.severities, "severity", nil, "Limit output to severities (comma-separated: info,low,medium,high,critical)")
@@ -559,13 +567,67 @@ func runScan(cmd *cobra.Command, opts Options, sf *scanFlags) error {
 		}()
 	}
 
-	if err := output.Write(outWriter, filtered, output.Options{
-		Format:   cfg.Format,
-		NoRedact: cfg.NoRedact,
-		Color:    color,
-		Version:  opts.BuildInfo.Version,
-	}); err != nil {
-		return runtimeErr(err)
+	wroteStdout := false
+	if sf.exportFormat != "" || sf.wordlistFile != "" {
+		inv := params.BuildInventory(filtered)
+		baseOrigin := originOf(targets[0])
+
+		if sf.wordlistFile != "" {
+			if sf.wordlistFile == "-" {
+				if err := params.WriteWordlist(opts.Stdout, inv); err != nil {
+					return runtimeErr(err)
+				}
+				wroteStdout = true
+			} else {
+				wf, err := os.OpenFile(sf.wordlistFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+				if err != nil {
+					return runtimeErr(fmt.Errorf("open wordlist file %q: %w", sf.wordlistFile, err))
+				}
+				werr := params.WriteWordlist(wf, inv)
+				cerr := wf.Close()
+				if werr != nil {
+					return runtimeErr(werr)
+				}
+				if cerr != nil {
+					return runtimeErr(cerr)
+				}
+				logger.Info("parameter wordlist written", "path", sf.wordlistFile, "count", len(inv.Wordlist))
+			}
+		}
+
+		if sf.exportFormat != "" {
+			if sf.exportFile != "" && sf.exportFile != "-" {
+				ef, err := os.OpenFile(sf.exportFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+				if err != nil {
+					return runtimeErr(fmt.Errorf("open export file %q: %w", sf.exportFile, err))
+				}
+				eerr := params.Export(ef, inv, sf.exportFormat, baseOrigin)
+				cerr := ef.Close()
+				if eerr != nil {
+					return usageErr(eerr)
+				}
+				if cerr != nil {
+					return runtimeErr(cerr)
+				}
+				logger.Info("export written", "format", sf.exportFormat, "path", sf.exportFile)
+			} else {
+				if err := params.Export(opts.Stdout, inv, sf.exportFormat, baseOrigin); err != nil {
+					return usageErr(err)
+				}
+				wroteStdout = true
+			}
+		}
+	}
+
+	if !wroteStdout {
+		if err := output.Write(outWriter, filtered, output.Options{
+			Format:   cfg.Format,
+			NoRedact: cfg.NoRedact,
+			Color:    color,
+			Version:  opts.BuildInfo.Version,
+		}); err != nil {
+			return runtimeErr(err)
+		}
 	}
 
 	if cfg.FailOn != "" && output.HasSeverityAtOrAbove(filtered, cfg.FailOn) {
@@ -575,6 +637,14 @@ func runScan(cmd *cobra.Command, opts Options, sf *scanFlags) error {
 		}
 	}
 	return nil
+}
+
+func originOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 func buildOverrides(cmd *cobra.Command, sf *scanFlags) config.Overrides {

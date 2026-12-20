@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.0] - Unreleased
 
 ### Added
+- Parameter inventory & testing-asset exporters (`internal/params`): per-endpoint `query`/`body`/`path`/`header` classification with type inference, frequency-sorted `--wordlist` output, and `--export openapi|postman|burp|ffuf|curl` (with `--export-file` or stdout piping) plus OpenAPI 3.0.3 structural validation tests and `docs/exports.md`.
 - Feature flags & role-gate detector (`internal/flags`, `rules/flags.yaml`): detects client-side role checks, permission calls, LaunchDarkly/Split/Unleash/GrowthBook SDKs, storage-based authz smells, debug toggles/`?debug=`, gated routes/actions, and internal/staging hostnames (tagged `certainty: lead`).
 - DOM sink/source analyzer (`internal/sinks`, `rules/sinks.yaml`): detects `innerHTML`/`outerHTML`, `document.write`, `insertAdjacentHTML`, `eval`/`new Function`, `setTimeout(string)`, `dangerouslySetInnerHTML`, `v-html`, `bypassSecurityTrust*`, jQuery `.html()`, `location`/`window.open`, `postMessage` listeners missing `.origin` checks, and intra-function source→sink flows labeled `"lead, not proof"`.
 - Declarative `ast` matcher schema (`call`, `new`, `assign`, `member`, `property`, `compare`) and `certainty` (`lead` | `confirmed`) field added to `internal/rules`, `internal/output`, and `docs/writing-rules.md`.

@@ -27,6 +27,7 @@ Implemented:
 - Snapshots & diffing (`internal/store`, `internal/diff`): XDG-aware atomic JSON snapshots (`--save`, `history`, `diff`, `snapshots prune`), SHA-256-only secret storage by default, schema migrations, `first_seen`/`last_seen`, interest ranking, and pipe-friendly new-endpoint output (see [docs/diff.md](docs/diff.md))
 - Continuous monitoring & alerts (`watch`, `internal/notify`, `Dockerfile`): jittered intervals, error backoff, persisted watch state, `--quiet-first-run`, `--notify-on`, and opt-in Discord/Slack/generic/Telegram notifications with redacted URLs (see [docs/watch.md](docs/watch.md))
 - Feature flags & DOM sinks (`internal/flags`, `internal/sinks`, `rules/{flags,sinks}.yaml`): declarative AST matchers + RE2 rules detecting client-side role checks, flag SDKs, storage authz smells, gated routes, internal hosts, DOM XSS sinks, `postMessage` handlers missing `.origin`, and intra-function source→sink leads with `lead`/`confirmed` certainty tags
+- Parameter inventory & exporters (`internal/params`): `--wordlist` (frequency-sorted) and `--export openapi|postman|burp|ffuf|curl` for `jsmine → ffuf` / `jsmine → nuclei` pipelines (see [docs/exports.md](docs/exports.md))
 - Structured stderr logging (`log/slog`) keeping stdout strictly for results
 
 Planned:

@@ -68,6 +68,9 @@ jsmine scan -l targets.txt -f md -o report.md
     --save                  Save scan snapshot locally for history and diffing
     --store-dir string      Snapshot store directory (default $XDG_DATA_HOME/jsmine)
     --store-secrets         Store plaintext secrets in snapshots (default hashes only)
+    --export string         Export testing assets: openapi|postman|burp|ffuf|curl
+    --export-file string    Write --export output to file (defaults to stdout)
+    --wordlist string       Write frequency-sorted parameter wordlist ('-' for stdout)
 -o, --output string         Write results to file instead of stdout
 -f, --format string         Output format: text|json|jsonl|md|sarif (default "text")
     --only strings          Filter output to finding types (e.g. endpoints,secrets,sourcemaps)
