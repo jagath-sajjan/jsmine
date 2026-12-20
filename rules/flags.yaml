@@ -1,0 +1,104 @@
+rules:
+  - id: flag-role-comparison
+    name: Client-Side Role Check
+    type: flag
+    severity: info
+    confidence: 70
+    certainty: lead
+    description: Client-side comparison against privileged roles (admin/staff/superuser). Lead only—verify authorization is enforced server-side.
+    ast:
+      - kind: compare
+        value: admin
+      - kind: compare
+        value: staff
+      - kind: compare
+        value: superadmin
+    tags: [authz, role, flag]
+
+  - id: flag-permission-call
+    name: Permission Gate Call
+    type: flag
+    severity: info
+    confidence: 68
+    certainty: lead
+    description: Client-side permission check such as hasPermission(...). Useful for discovering hidden UI routes or actions.
+    ast:
+      - kind: call
+        call: hasPermission
+      - kind: call
+        call: hasRole
+    tags: [authz, permission, flag]
+
+  - id: flag-sdk-client
+    name: Feature Flag SDK Usage
+    type: flag
+    severity: info
+    confidence: 75
+    certainty: lead
+    description: Feature flag evaluation via LaunchDarkly, Split, Unleash, or GrowthBook client SDKs.
+    ast:
+      - kind: call
+        call: getTreatment
+      - kind: call
+        call: useFlag
+      - kind: call
+        call: useFlags
+      - kind: call
+        call: useFeature
+      - kind: call
+        call: ldClient.variation
+      - kind: call
+        call: unleash.isEnabled
+      - kind: call
+        call: growthbook.isOn
+    patterns:
+      - regex: '\b(launchdarkly|splitio|unleash-proxy-client|@growthbook/growthbook)\b'
+        group: 1
+        keywords: [launchdarkly, splitio, unleash, growthbook]
+    tags: [feature-flag, sdk]
+
+  - id: flag-storage-authz
+    name: Storage-Based Auth/Role Smell
+    type: flag
+    severity: low
+    confidence: 70
+    certainty: lead
+    description: Reads role/admin/permission flags from localStorage, sessionStorage, or document.cookie. Client-controlled storage must never be trusted for authorization.
+    ast:
+      - kind: call
+        member: localStorage.getItem
+        arg_index: 0
+        arg_type: string
+      - kind: call
+        member: sessionStorage.getItem
+        arg_index: 0
+        arg_type: string
+      - kind: member
+        member: document.cookie
+    tags: [authz, storage, smell]
+
+  - id: flag-debug-param
+    name: Debug Flag or Query Param
+    type: flag
+    severity: low
+    confidence: 65
+    certainty: lead
+    description: Hardcoded debug toggle or ?debug= parameter that may expose verbose diagnostics or hidden views.
+    patterns:
+      - regex: '(\?debug=[^&\s"'']*|(?i)\b(?:DEBUG|debugMode|enableDebug|__DEBUG__)\s*[:=]\s*true\b)'
+        group: 1
+        keywords: [debug]
+    tags: [debug, flag]
+
+  - id: flag-internal-host
+    name: Internal / Staging Hostname Reference
+    type: flag
+    severity: low
+    confidence: 72
+    certainty: lead
+    description: References staging, dev, internal, admin, or corporate hostnames inside client-side JavaScript.
+    patterns:
+      - regex: '(?i)\b((?:https?://)?[a-z0-9.-]*\b(?:staging|dev|internal|sandbox|uat|preprod|corp)\.[a-z0-9.-]+\.[a-z]{2,})\b'
+        group: 1
+        keywords: [staging., dev., internal., sandbox., uat., preprod., corp.]
+    tags: [recon, hostname]

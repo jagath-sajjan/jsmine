@@ -42,6 +42,7 @@ type Finding struct {
 	Params        []string   `json:"params,omitempty"`
 	Headers       []string   `json:"headers,omitempty"`
 	Extraction    string     `json:"extraction,omitempty"`
+	Certainty     string     `json:"certainty,omitempty"` // "lead" or "confirmed"
 	SourceURL     string     `json:"source_url"`
 	Line          int        `json:"line,omitempty"`
 	Column        int        `json:"col,omitempty"`

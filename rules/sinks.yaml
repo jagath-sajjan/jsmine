@@ -1,0 +1,135 @@
+rules:
+  - id: sink-inner-html
+    name: DOM innerHTML / outerHTML Assignment
+    type: sink
+    severity: medium
+    confidence: 65
+    certainty: lead
+    description: Assignment to innerHTML or outerHTML can lead to DOM XSS if tainted data reaches it (lead, not proof).
+    ast:
+      - kind: assign
+        member: innerHTML
+      - kind: assign
+        member: outerHTML
+    tags: [xss, dom-sink]
+
+  - id: sink-document-write
+    name: document.write / writeln Sink
+    type: sink
+    severity: medium
+    confidence: 70
+    certainty: lead
+    description: Dynamic HTML injection via document.write or document.writeln (lead, not proof).
+    ast:
+      - kind: call
+        call: document.write
+      - kind: call
+        call: document.writeln
+    tags: [xss, dom-sink]
+
+  - id: sink-insert-adjacent-html
+    name: insertAdjacentHTML Sink
+    type: sink
+    severity: medium
+    confidence: 65
+    certainty: lead
+    description: Dynamic HTML insertion via Element.insertAdjacentHTML (lead, not proof).
+    ast:
+      - kind: call
+        call: insertAdjacentHTML
+    tags: [xss, dom-sink]
+
+  - id: sink-eval-function
+    name: eval / new Function Code Execution Sink
+    type: sink
+    severity: high
+    confidence: 75
+    certainty: confirmed
+    description: Dynamic code evaluation via eval(...) or new Function(...). Verify whether any untrusted input can reach arguments.
+    ast:
+      - kind: call
+        call: eval
+      - kind: new
+        call: Function
+    tags: [xss, code-exec, dom-sink]
+
+  - id: sink-settimeout-string
+    name: setTimeout / setInterval Non-Function Argument
+    type: sink
+    severity: medium
+    confidence: 68
+    certainty: lead
+    description: setTimeout or setInterval called with a string or non-function first argument acts like eval (lead, not proof).
+    ast:
+      - kind: call
+        call: setTimeout
+        arg_index: 0
+        arg_type: not_function
+      - kind: call
+        call: setInterval
+        arg_index: 0
+        arg_type: not_function
+    tags: [xss, dom-sink]
+
+  - id: sink-framework-html
+    name: Framework Raw HTML Bypass Sink
+    type: sink
+    severity: medium
+    confidence: 70
+    certainty: lead
+    description: React dangerouslySetInnerHTML, Vue v-html, Angular bypassSecurityTrust*, or jQuery .html() sink (lead, not proof).
+    ast:
+      - kind: property
+        member: dangerouslySetInnerHTML
+      - kind: property
+        member: v-html
+      - kind: call
+        call: bypassSecurityTrustHtml
+      - kind: call
+        call: bypassSecurityTrustScript
+      - kind: call
+        call: bypassSecurityTrustStyle
+      - kind: call
+        call: bypassSecurityTrustUrl
+      - kind: call
+        call: bypassSecurityTrustResourceUrl
+    patterns:
+      - regex: '(v-html\s*=\s*["''][^"'']+["''])'
+        group: 1
+        keywords: [v-html]
+    tags: [xss, framework, dom-sink]
+
+  - id: sink-location-redirect
+    name: Navigation / Open Redirect Sink
+    type: sink
+    severity: low
+    confidence: 60
+    certainty: lead
+    description: Dynamic assignment to location/location.href or call to location.assign/replace/window.open (lead, not proof).
+    ast:
+      - kind: assign
+        member: location
+      - kind: assign
+        member: location.href
+      - kind: call
+        call: location.assign
+      - kind: call
+        call: location.replace
+      - kind: call
+        call: window.open
+    tags: [redirect, dom-sink]
+
+  - id: sink-postmessage-no-origin
+    name: postMessage Handler Missing Origin Check
+    type: sink
+    severity: medium
+    confidence: 72
+    certainty: confirmed
+    description: A window message event listener does not reference .origin inside its handler body. Verify sender origin validation.
+    ast:
+      - kind: call
+        call: addEventListener
+        arg_index: 0
+        arg_type: string
+        value: message
+    tags: [postmessage, xss]

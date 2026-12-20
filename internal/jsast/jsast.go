@@ -294,11 +294,13 @@ func Walk(node ast.Node, maxDepth int, visit func(n ast.Node, depth int) bool) (
 			for _, p := range n.Value {
 				switch prop := p.(type) {
 				case *ast.PropertyKeyed:
-					rec(prop.Value, next)
+					rec(prop, next)
 				case *ast.SpreadElement:
 					rec(prop.Expression, next)
 				}
 			}
+		case *ast.PropertyKeyed:
+			rec(n.Value, next)
 		case *ast.SpreadElement:
 			rec(n.Expression, next)
 		case *ast.FunctionLiteral:

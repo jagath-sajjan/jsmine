@@ -34,6 +34,42 @@ rules:
     tags: [acme, token]
 ```
 
+### AST Matchers (`ast:`)
+
+Rules of type `sink`, `flag`, or `endpoint` can define declarative `ast`
+matchers instead of (or in addition to) regex `patterns`, plus an optional
+`certainty` (`lead` or `confirmed`):
+
+```yaml
+rules:
+  - id: custom-eval-sink
+    name: Custom Eval Wrapper
+    type: sink
+    severity: medium
+    confidence: 68
+    certainty: lead
+    description: Flags calls to unsafeEval() with a non-function argument.
+    ast:
+      - kind: call                  # call | new | assign | member | property | compare
+        call: unsafeEval            # function or member call name
+        member: window.unsafeEval   # optional member chain
+        arg_index: 0                # optional argument position (>= 0)
+        arg_type: not_function      # optional: string | not_function | any
+        value: ""                   # optional literal value match (compare / string arg)
+    tags: [custom, xss]
+```
+
+Supported `kind` values:
+
+| `kind` | Matches |
+| --- | --- |
+| `call` | Function or method calls (matching `call` or `member`, optional `arg_index`/`arg_type`/`value`). |
+| `new` | Constructor calls such as `new Function(...)`. |
+| `assign` | Assignment targets such as `el.innerHTML = ...` or `location.href = ...`. |
+| `member` | Member access chains such as `document.cookie`. |
+| `property` | Object literal keys such as `dangerouslySetInnerHTML`. |
+| `compare` | Equality comparisons (`===`, `==`, `!==`, `!=`) against `value`. |
+
 ### Regex Rules (RE2)
 
 `jsmine` uses Go's `regexp` package (RE2), which guarantees linear-time

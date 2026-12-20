@@ -86,19 +86,33 @@ func (a *Allowlist) IsAllowedPath(sourceURL string) bool {
 	return false
 }
 
+// ASTMatcher defines a declarative AST-based matcher for sink, flag, or
+// endpoint community YAML rules.
+type ASTMatcher struct {
+	Kind     string `yaml:"kind" json:"kind"`                         // call, new, assign, member, property, compare
+	Call     string `yaml:"call,omitempty" json:"call,omitempty"`     // function or member call name (e.g. "eval", "document.write")
+	Member   string `yaml:"member,omitempty" json:"member,omitempty"` // member chain (e.g. "localStorage.getItem", "location.hash")
+	ArgIndex *int   `yaml:"arg_index,omitempty" json:"arg_index,omitempty"`
+	ArgType  string `yaml:"arg_type,omitempty" json:"arg_type,omitempty"` // string, not_function, any
+	Operator string `yaml:"operator,omitempty" json:"operator,omitempty"` // e.g. "===", "==", "="
+	Value    string `yaml:"value,omitempty" json:"value,omitempty"`       // optional expected string literal
+}
+
 // Rule defines a declarative YAML detection rule.
 type Rule struct {
-	ID          string    `yaml:"id" json:"id"`
-	Name        string    `yaml:"name" json:"name"`
-	Type        string    `yaml:"type" json:"type"`
-	Severity    string    `yaml:"severity" json:"severity"`
-	Confidence  int       `yaml:"confidence" json:"confidence"`
-	Description string    `yaml:"description" json:"description"`
-	References  []string  `yaml:"references,omitempty" json:"references,omitempty"`
-	Patterns    []Pattern `yaml:"patterns" json:"patterns"`
-	Entropy     float64   `yaml:"entropy,omitempty" json:"entropy,omitempty"`
-	Allowlist   Allowlist `yaml:"allowlist,omitempty" json:"allowlist,omitempty"`
-	Tags        []string  `yaml:"tags,omitempty" json:"tags,omitempty"`
+	ID          string       `yaml:"id" json:"id"`
+	Name        string       `yaml:"name" json:"name"`
+	Type        string       `yaml:"type" json:"type"`
+	Severity    string       `yaml:"severity" json:"severity"`
+	Confidence  int          `yaml:"confidence" json:"confidence"`
+	Certainty   string       `yaml:"certainty,omitempty" json:"certainty,omitempty"` // "lead" or "confirmed"
+	Description string       `yaml:"description" json:"description"`
+	References  []string     `yaml:"references,omitempty" json:"references,omitempty"`
+	Patterns    []Pattern    `yaml:"patterns,omitempty" json:"patterns,omitempty"`
+	ASTMatchers []ASTMatcher `yaml:"ast,omitempty" json:"ast,omitempty"`
+	Entropy     float64      `yaml:"entropy,omitempty" json:"entropy,omitempty"`
+	Allowlist   Allowlist    `yaml:"allowlist,omitempty" json:"allowlist,omitempty"`
+	Tags        []string     `yaml:"tags,omitempty" json:"tags,omitempty"`
 
 	SourceFile string `yaml:"-" json:"source_file,omitempty"`
 }
@@ -337,8 +351,43 @@ func validateAndCompile(r *Rule, filename string, node *yaml.Node) error {
 	if r.Entropy < 0 || r.Entropy > 8 {
 		return fail("entropy", fmt.Sprintf("entropy %v out of range 0..8", r.Entropy))
 	}
-	if len(r.Patterns) == 0 {
-		return fail("patterns", "at least one pattern is required")
+	if r.Certainty != "" {
+		r.Certainty = strings.ToLower(strings.TrimSpace(r.Certainty))
+		if r.Certainty != "lead" && r.Certainty != "confirmed" {
+			return fail("certainty", fmt.Sprintf("invalid certainty %q (must be lead or confirmed)", r.Certainty))
+		}
+	}
+	if len(r.Patterns) == 0 && len(r.ASTMatchers) == 0 {
+		return fail("patterns", "at least one pattern or ast matcher is required")
+	}
+
+	astSeq := findMappingValue(node, "ast")
+	for i := range r.ASTMatchers {
+		m := &r.ASTMatchers[i]
+		mLine := fieldLine(node, "ast")
+		if astSeq != nil && i < len(astSeq.Content) {
+			mLine = astSeq.Content[i].Line
+		}
+		m.Kind = strings.ToLower(strings.TrimSpace(m.Kind))
+		switch m.Kind {
+		case "call", "new", "assign", "member", "property", "compare":
+		default:
+			return fmt.Errorf("%s:%d: rule %q: ast[%d] invalid kind %q (must be call, new, assign, member, property, or compare)", filename, mLine, r.ID, i, m.Kind)
+		}
+		if m.Call == "" && m.Member == "" && m.Value == "" {
+			return fmt.Errorf("%s:%d: rule %q: ast[%d] must specify call, member, or value", filename, mLine, r.ID, i)
+		}
+		if m.ArgIndex != nil && *m.ArgIndex < 0 {
+			return fmt.Errorf("%s:%d: rule %q: ast[%d] arg_index must be >= 0", filename, mLine, r.ID, i)
+		}
+		if m.ArgType != "" {
+			m.ArgType = strings.ToLower(strings.TrimSpace(m.ArgType))
+			switch m.ArgType {
+			case "string", "not_function", "any":
+			default:
+				return fmt.Errorf("%s:%d: rule %q: ast[%d] invalid arg_type %q (must be string, not_function, or any)", filename, mLine, r.ID, i, m.ArgType)
+			}
+		}
 	}
 
 	patSeq := findMappingValue(node, "patterns")

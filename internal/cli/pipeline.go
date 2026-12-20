@@ -8,11 +8,13 @@ import (
 
 	"github.com/jagath-sajjan/jsmine/internal/collect"
 	"github.com/jagath-sajjan/jsmine/internal/endpoints"
+	"github.com/jagath-sajjan/jsmine/internal/flags"
 	"github.com/jagath-sajjan/jsmine/internal/jsast"
 	"github.com/jagath-sajjan/jsmine/internal/limits"
 	"github.com/jagath-sajjan/jsmine/internal/output"
 	"github.com/jagath-sajjan/jsmine/internal/rules"
 	"github.com/jagath-sajjan/jsmine/internal/secrets"
+	"github.com/jagath-sajjan/jsmine/internal/sinks"
 )
 
 type analyzeStats struct {
@@ -23,6 +25,8 @@ type analyzeStats struct {
 	Cancelled   bool
 	Endpoints   int
 	Secrets     int
+	Flags       int
+	Sinks       int
 }
 
 // analyzeAssetsConcurrently runs parse -> extractors -> secret rules across
@@ -45,9 +49,16 @@ func analyzeAssetsConcurrently(
 	}
 
 	activeSecretRules := make([]rules.Rule, 0, len(ruleList))
+	activeFlagRules := make([]rules.Rule, 0, len(ruleList))
+	activeSinkRules := make([]rules.Rule, 0, len(ruleList))
 	for _, r := range ruleList {
-		if r.Type == rules.TypeSecret {
+		switch r.Type {
+		case rules.TypeSecret:
 			activeSecretRules = append(activeSecretRules, r)
+		case rules.TypeFlag:
+			activeFlagRules = append(activeFlagRules, r)
+		case rules.TypeSink:
+			activeSinkRules = append(activeSinkRules, r)
 		}
 	}
 
@@ -58,10 +69,12 @@ func analyzeAssetsConcurrently(
 
 	jobs := make(chan collect.Asset)
 	var (
-		mu      sync.Mutex
-		rawEps  []endpoints.Endpoint
-		rawSecs []secrets.Finding
-		wg      sync.WaitGroup
+		mu       sync.Mutex
+		rawEps   []endpoints.Endpoint
+		rawSecs  []secrets.Finding
+		rawFlags []output.Finding
+		rawSinks []output.Finding
+		wg       sync.WaitGroup
 	)
 
 	workerCount := concurrency
@@ -77,7 +90,7 @@ func analyzeAssetsConcurrently(
 				if ctx.Err() != nil {
 					return
 				}
-				eps, secs, fallback, warning, err := processSingleAsset(ctx, asset, activeSecretRules, lim)
+				eps, secs, flgs, snks, fallback, warning, err := processSingleAsset(ctx, asset, activeSecretRules, activeFlagRules, activeSinkRules, lim)
 				mu.Lock()
 				if err != nil {
 					stats.FileErrors++
@@ -94,6 +107,8 @@ func analyzeAssetsConcurrently(
 				}
 				rawEps = append(rawEps, eps...)
 				rawSecs = append(rawSecs, secs...)
+				rawFlags = append(rawFlags, flgs...)
+				rawSinks = append(rawSinks, snks...)
 				mu.Unlock()
 			}
 		}()
@@ -116,26 +131,30 @@ feedLoop:
 	mergedSecs := secrets.Dedupe(rawSecs)
 	stats.Endpoints = len(mergedEps)
 	stats.Secrets = len(mergedSecs)
+	stats.Flags = len(rawFlags)
+	stats.Sinks = len(rawSinks)
 
-	out := make([]output.Finding, 0, len(mergedEps)+len(mergedSecs))
+	out := make([]output.Finding, 0, len(mergedEps)+len(mergedSecs)+len(rawFlags)+len(rawSinks))
 	out = append(out, endpoints.ToFindings(mergedEps)...)
 	out = append(out, secrets.ToOutputFindings(mergedSecs)...)
+	out = append(out, rawFlags...)
+	out = append(out, rawSinks...)
 	return out, stats
 }
 
 func processSingleAsset(
 	ctx context.Context,
 	asset collect.Asset,
-	secretRules []rules.Rule,
+	secretRules, flagRules, sinkRules []rules.Rule,
 	lim limits.Limits,
-) (eps []endpoints.Endpoint, secs []secrets.Finding, fallback bool, warning string, err error) {
+) (eps []endpoints.Endpoint, secs []secrets.Finding, flgs []output.Finding, snks []output.Finding, fallback bool, warning string, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("recovered panic: %v", r)
 		}
 	}()
 	if len(asset.Content) == 0 {
-		return nil, nil, false, "", nil
+		return nil, nil, nil, nil, false, "", nil
 	}
 
 	parsed := jsast.Parse(ctx, asset.URL, asset.Content, jsast.ParseOptions{
@@ -152,5 +171,7 @@ func processSingleAsset(
 
 	eps = endpoints.ExtractParsed(asset, parsed, resolver, lim)
 	secs = secrets.ScanParsed(asset, parsed, resolver, secretRules, lim)
-	return eps, secs, fallback, warning, nil
+	flgs = flags.ScanParsed(asset, parsed, resolver, flagRules, lim)
+	snks = sinks.ScanParsed(asset, parsed, resolver, sinkRules, lim)
+	return eps, secs, flgs, snks, fallback, warning, nil
 }

@@ -157,6 +157,9 @@ func TestEveryDefaultRulePositiveAndNegative(t *testing.T) {
 	}
 
 	for _, r := range allRules {
+		if r.Type != rules.TypeSecret {
+			continue
+		}
 		pair, ok := samples[r.ID]
 		if !ok {
 			t.Fatalf("missing positive/negative test fixture for default rule %q", r.ID)

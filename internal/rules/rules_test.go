@@ -21,7 +21,10 @@ func TestLoadEmbedded(t *testing.T) {
 			t.Fatalf("duplicate embedded rule id %q", r.ID)
 		}
 		seen[r.ID] = true
-		if len(r.Patterns) == 0 || r.Patterns[0].Compiled() == nil {
+		if len(r.Patterns) == 0 && len(r.ASTMatchers) == 0 {
+			t.Errorf("rule %q has neither patterns nor ast matchers", r.ID)
+		}
+		if len(r.Patterns) > 0 && r.Patterns[0].Compiled() == nil {
 			t.Errorf("rule %q missing compiled pattern", r.ID)
 		}
 	}
