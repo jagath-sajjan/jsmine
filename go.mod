@@ -3,7 +3,7 @@ module github.com/jagath-sajjan/jsmine
 go 1.22
 
 require (
-	github.com/andybalholm/brotli v1.1.1
+	github.com/andybalholm/brotli v1.3.0
 	github.com/charmbracelet/bubbletea v1.2.4
 	github.com/charmbracelet/lipgloss v1.0.0
 	github.com/dop251/goja v0.0.0-20241024094426-79f3a7efcdbd
